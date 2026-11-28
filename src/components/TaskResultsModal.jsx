@@ -52,6 +52,7 @@ function formatDisplayDate(dateVal) {
  * - Se passou de 7 dias (ou >= 6 dias de atraso): 1 ponto
  */
 export function calculateTaskScore(task) {
+  if (!task) return 0;
   const completedDateObj = parseDateStringToDate(task.completedAt || task.updatedAt || task.finalizadoEm);
   const dueDateObj = parseDateStringToDate(task.dueDate);
 
@@ -152,8 +153,6 @@ export default function TaskResultsModal({
     return sortedUsers[0]?.id || users[0]?.id || 'all';
   });
 
-  if (!isOpen) return null;
-
   // Encontra usuário selecionado
   const selectedUser = sortedUsers.find(u => {
     const uId = norm(u.id);
@@ -167,61 +166,13 @@ export default function TaskResultsModal({
     return uId === target || uName === target;
   }) || sortedUsers[0] || users[0] || { name: 'Colaborador', id: 'default' };
 
-  // Obtém o mês atual (0-indexado) e ano atual
-  const now = new Date();
-  const currentMonth = now.getMonth(); // 0 a 11
-  const currentYear = now.getFullYear();
-
-  // Helper para verificar se a tarefa concluída pertence ao mês atual
-  const isTaskInCurrentMonth = (task) => {
-    const dateStr = task.completedAt || task.updatedAt || task.finalizadoEm || task.dueDate;
-    if (!dateStr) return true; // Se não tem data especificada, conta como atual
-
-    const str = String(dateStr).trim();
-    if (/^\d{1,2}\/\d{1,2}$/.test(str)) {
-      const [, m] = str.split('/').map(Number);
-      return (m - 1) === currentMonth;
-    }
-
-    const d = new Date(str);
-    if (!isNaN(d.getTime())) {
-      return d.getMonth() === currentMonth && d.getFullYear() === currentYear;
-    }
-    return true;
-  };
-
-  // Filtra tarefas concluídas do usuário selecionado NO MÊS ATUAL
-  const userCompletedTasks = completedTasks.filter(t => {
-    // 1. Deve pertencer ao mês atual
-    if (!isTaskInCurrentMonth(t)) return false;
-
-    // 2. Deve pertencer ao usuário selecionado
-    if (selectedUserId === 'all') return true;
-    const taskAssignee = norm(t.assignedTo);
-    const uId = norm(selectedUser.id);
-    const uName = norm(selectedUser.name);
-    return taskAssignee === uId || taskAssignee === uName || taskAssignee.includes(uName);
-  });
-
-  // Estatísticas do Usuário
-  const totalCompleted = userCompletedTasks.length;
-  
-  // Total de pontos
-  const totalPoints = userCompletedTasks.reduce((acc, t) => acc + calculateTaskScore(t), 0);
-
-  // Concluídas no prazo (pontuação >= 7 significa que foi entregue no mesmo dia ou com bônus de 12h)
-  const onTimeCount = userCompletedTasks.filter(t => calculateTaskScore(t) >= 7).length;
-
-  const onTimePercentage = totalCompleted > 0 ? Math.round((onTimeCount / totalCompleted) * 100) : 80;
-
-  const badgeInfo = getPerformanceBadge(onTimePercentage);
-
   // Mapeamento dinâmico de avatares com base no usuário selecionado:
   // Jeremias: avatar_jeremias.png
   // Johnathan: avatar_johnathan.png
   // Allyson: avatar_allyson.png
   // João: avatar_joao.png
   const userAvatarImage = useMemo(() => {
+    if (!selectedUser) return null;
     const uName = norm(selectedUser.name);
     const uId = norm(selectedUser.id);
 
@@ -239,6 +190,60 @@ export default function TaskResultsModal({
     }
     return selectedUser.photoUrl || selectedUser.avatarUrl || null;
   }, [selectedUser]);
+
+  if (!isOpen) return null;
+
+  // Obtém o mês atual (0-indexado) e ano atual
+  const now = new Date();
+  const currentMonth = now.getMonth(); // 0 a 11
+  const currentYear = now.getFullYear();
+
+  // Helper para verificar se a tarefa concluída pertence ao mês atual
+  const isTaskInCurrentMonth = (task) => {
+    if (!task) return false;
+    const dateStr = task.completedAt || task.updatedAt || task.finalizadoEm || task.dueDate;
+    if (!dateStr) return true; // Se não tem data especificada, conta como atual
+
+    const str = String(dateStr).trim();
+    if (/^\d{1,2}\/\d{1,2}$/.test(str)) {
+      const [, m] = str.split('/').map(Number);
+      return (m - 1) === currentMonth;
+    }
+
+    const d = new Date(str);
+    if (!isNaN(d.getTime())) {
+      return d.getMonth() === currentMonth && d.getFullYear() === currentYear;
+    }
+    return true;
+  };
+
+  // Filtra tarefas concluídas do usuário selecionado NO MÊS ATUAL
+  const safeCompletedTasks = Array.isArray(completedTasks) ? completedTasks : [];
+  const userCompletedTasks = safeCompletedTasks.filter(t => {
+    if (!t) return false;
+    // 1. Deve pertencer ao mês atual
+    if (!isTaskInCurrentMonth(t)) return false;
+
+    // 2. Deve pertencer ao usuário selecionado
+    if (selectedUserId === 'all') return true;
+    const taskAssignee = norm(t.assignedTo);
+    const uId = norm(selectedUser?.id);
+    const uName = norm(selectedUser?.name);
+    return taskAssignee === uId || taskAssignee === uName || (uName && taskAssignee.includes(uName));
+  });
+
+  // Estatísticas do Usuário
+  const totalCompleted = userCompletedTasks.length;
+  
+  // Total de pontos
+  const totalPoints = userCompletedTasks.reduce((acc, t) => acc + calculateTaskScore(t), 0);
+
+  // Concluídas no prazo (pontuação >= 7 significa que foi entregue no mesmo dia ou com bônus de 12h)
+  const onTimeCount = userCompletedTasks.filter(t => calculateTaskScore(t) >= 7).length;
+
+  const onTimePercentage = totalCompleted > 0 ? Math.round((onTimeCount / totalCompleted) * 100) : 80;
+
+  const badgeInfo = getPerformanceBadge(onTimePercentage);
 
   return (
     <div
