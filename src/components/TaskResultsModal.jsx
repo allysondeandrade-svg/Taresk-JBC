@@ -167,8 +167,35 @@ export default function TaskResultsModal({
     return uId === target || uName === target;
   }) || sortedUsers[0] || users[0] || { name: 'Colaborador', id: 'default' };
 
-  // Filtra tarefas concluídas do usuário selecionado
+  // Obtém o mês atual (0-indexado) e ano atual
+  const now = new Date();
+  const currentMonth = now.getMonth(); // 0 a 11
+  const currentYear = now.getFullYear();
+
+  // Helper para verificar se a tarefa concluída pertence ao mês atual
+  const isTaskInCurrentMonth = (task) => {
+    const dateStr = task.completedAt || task.updatedAt || task.finalizadoEm || task.dueDate;
+    if (!dateStr) return true; // Se não tem data especificada, conta como atual
+
+    const str = String(dateStr).trim();
+    if (/^\d{1,2}\/\d{1,2}$/.test(str)) {
+      const [, m] = str.split('/').map(Number);
+      return (m - 1) === currentMonth;
+    }
+
+    const d = new Date(str);
+    if (!isNaN(d.getTime())) {
+      return d.getMonth() === currentMonth && d.getFullYear() === currentYear;
+    }
+    return true;
+  };
+
+  // Filtra tarefas concluídas do usuário selecionado NO MÊS ATUAL
   const userCompletedTasks = completedTasks.filter(t => {
+    // 1. Deve pertencer ao mês atual
+    if (!isTaskInCurrentMonth(t)) return false;
+
+    // 2. Deve pertencer ao usuário selecionado
     if (selectedUserId === 'all') return true;
     const taskAssignee = norm(t.assignedTo);
     const uId = norm(selectedUser.id);
@@ -472,7 +499,7 @@ export default function TaskResultsModal({
             {/* Informações à direita do Avatar / Abaixo do Avatar */}
             <div style={{ width: '100%', textAlign: 'center' }}>
               {/* Selo de Desempenho */}
-              <div style={{ marginBottom: '16px' }}>
+              <div style={{ marginBottom: '14px' }}>
                 <span
                   style={{
                     fontSize: '22px',
@@ -485,13 +512,23 @@ export default function TaskResultsModal({
                 </span>
               </div>
 
+              {/* Quantidade de Tarefas Concluídas (Acima de Pontos) */}
+              <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'center', gap: '6px', marginBottom: '10px' }}>
+                <span style={{ fontSize: '32px', fontWeight: '900', color: '#0f172a', lineHeight: 1 }}>
+                  {totalCompleted}
+                </span>
+                <span style={{ fontSize: '13px', fontWeight: '800', color: '#475569' }}>
+                  {totalCompleted === 1 ? 'Tarefa Concluída' : 'Tarefas Concluídas'}
+                </span>
+              </div>
+
               {/* Total de Pontos */}
               <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'center', gap: '6px', marginBottom: '14px' }}>
                 <span style={{ fontSize: '36px', fontWeight: '900', color: '#0f172a', lineHeight: 1 }}>
                   {totalPoints}
                 </span>
                 <span style={{ fontSize: '13px', fontWeight: '800', color: '#475569' }}>
-                  Pontos
+                  {totalPoints === 1 ? 'Ponto' : 'Pontos'}
                 </span>
               </div>
 
