@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { X, Layers, Info } from 'lucide-react';
+import { X, Layers, Info, Copy, Check } from 'lucide-react';
 import ProductSearchAutocomplete from './ProductSearchAutocomplete';
 
 /**
@@ -111,6 +111,18 @@ export default function ShopeeKitsModal({
   const [desc2Unid, setDesc2Unid] = useState(5); // em % (ex: 5%)
   const [desc3Unid, setDesc3Unid] = useState(10); // em % (ex: 10%)
   const comissaoVendedor = 25; // em % do Lucro Bruto (25%)
+
+  // Estado para indicar qual linha acabou de ser copiada
+  const [copiedIndex, setCopiedIndex] = useState(null);
+
+  const handleCopyPrice = (valor, idx) => {
+    const formatted = typeof valor === 'number' ? valor.toFixed(2).replace('.', ',') : String(valor).replace('.', ',');
+    navigator.clipboard.writeText(formatted);
+    setCopiedIndex(idx);
+    setTimeout(() => {
+      setCopiedIndex(null);
+    }, 1500);
+  };
 
   // Quando abrir o modal, inicia vazio (ou com produto passado se fornecido explicitamente com id)
   useEffect(() => {
@@ -488,9 +500,44 @@ export default function ShopeeKitsModal({
                       {r.label}
                     </td>
 
-                    {/* Preço (em negrito de destaque) */}
-                    <td style={{ padding: '12px 8px', fontWeight: '900', fontSize: '14px', color: '#000000', borderRight: '1px solid #fed7aa' }}>
-                      {formatBRL(r.preco)}
+                    {/* Preço (em negrito de destaque com botão de copiar) */}
+                    <td style={{ padding: '10px 8px', fontWeight: '900', fontSize: '14px', color: '#000000', borderRight: '1px solid #fed7aa' }}>
+                      <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}>
+                        <span>{formatBRL(r.preco)}</span>
+                        <button
+                          type="button"
+                          onClick={() => handleCopyPrice(r.preco, idx)}
+                          title="Copiar valor do preço"
+                          style={{
+                            background: copiedIndex === idx ? '#dcfce7' : '#ffedd5',
+                            border: copiedIndex === idx ? '1px solid #86efac' : '1px solid #fed7aa',
+                            color: copiedIndex === idx ? '#16a34a' : '#ea580c',
+                            borderRadius: '6px',
+                            padding: '4px 6px',
+                            cursor: 'pointer',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            transition: 'all 0.15s ease'
+                          }}
+                          onMouseEnter={(e) => {
+                            if (copiedIndex !== idx) {
+                              e.currentTarget.style.background = '#fed7aa';
+                            }
+                          }}
+                          onMouseLeave={(e) => {
+                            if (copiedIndex !== idx) {
+                              e.currentTarget.style.background = '#ffedd5';
+                            }
+                          }}
+                        >
+                          {copiedIndex === idx ? (
+                            <Check size={13} strokeWidth={2.5} />
+                          ) : (
+                            <Copy size={13} strokeWidth={2.5} />
+                          )}
+                        </button>
+                      </div>
                     </td>
 
                     {/* Taxa % */}
