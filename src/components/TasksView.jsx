@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Eye, CheckCircle2, Clock, Calendar, User, Sparkles, Filter, Plus, ArrowUpRight, Edit2, Trash2, X, Check, Copy, Package } from 'lucide-react';
+import { Eye, CheckCircle2, Clock, Calendar, User, Sparkles, Filter, Plus, ArrowUpRight, Edit2, Trash2, X, Check, Copy, Package, TrendingUp } from 'lucide-react';
+import TaskResultsModal from './TaskResultsModal';
 
 // Helper para formatar qualquer string de data em dd/mm
 function formatDueDateDisplay(val) {
@@ -90,6 +91,7 @@ function parseDueDateToTimestamp(val) {
 
 export default function TasksView({
   tasks,
+  completedTasks = [],
   users,
   platforms = [],
   currentUser,
@@ -104,6 +106,7 @@ export default function TasksView({
   products,
   setActiveTab
 }) {
+  const [isResultsModalOpen, setIsResultsModalOpen] = useState(false);
   const [filterUser, setFilterUser] = useState(() => {
     return currentUser?.id || currentUser?.name || 'all';
   });
@@ -659,28 +662,39 @@ export default function TasksView({
             </div>
           )}
 
-          {/* Filtro de Status */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-            <label style={{ fontSize: '12px', fontWeight: '700', color: '#475569' }}>Status:</label>
-            <select
-              value={filterStatus}
-              onChange={(e) => setFilterStatus(e.target.value)}
-              style={{
-                padding: '6px 10px',
-                borderRadius: '8px',
-                border: '1.5px solid #cbd5e1',
-                background: '#ffffff',
-                fontSize: '12px',
-                fontWeight: '600',
-                color: '#334155',
-                cursor: 'pointer'
-              }}
-            >
-              <option value="all">Todos</option>
-              <option value="in_progress">Em Andamento</option>
-              <option value="completed">Concluídas</option>
-            </select>
-          </div>
+          {/* Botão Resultados com Ícone de Crescimento (Substituindo o filtro de Status) */}
+          <button
+            type="button"
+            onClick={() => setIsResultsModalOpen(true)}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '8px',
+              padding: '7px 18px',
+              borderRadius: '10px',
+              border: '1.5px solid #cbd5e1',
+              background: '#ffffff',
+              fontSize: '13px',
+              fontWeight: '800',
+              color: '#0f172a',
+              cursor: 'pointer',
+              boxShadow: '0 1px 2px rgba(0,0,0,0.02)',
+              transition: 'all 0.15s ease'
+            }}
+            onMouseEnter={(e) => {
+              e.currentTarget.style.borderColor = '#7c3aed';
+              e.currentTarget.style.color = '#7c3aed';
+              e.currentTarget.style.background = '#f5f3ff';
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.borderColor = '#cbd5e1';
+              e.currentTarget.style.color = '#0f172a';
+              e.currentTarget.style.background = '#ffffff';
+            }}
+          >
+            <TrendingUp size={16} strokeWidth={2.5} color="#7c3aed" />
+            <span>Resultados</span>
+          </button>
 
           {/* Filtro por Mês */}
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
@@ -2081,6 +2095,15 @@ export default function TasksView({
           </div>
         )}
       </div>
+
+      {/* Modal de Resultados e Desempenho dos Usuários */}
+      <TaskResultsModal
+        isOpen={isResultsModalOpen}
+        onClose={() => setIsResultsModalOpen(false)}
+        completedTasks={completedTasks}
+        users={users}
+        currentUser={currentUser}
+      />
     </div>
   );
 }

@@ -1,0 +1,467 @@
+import React, { useState, useMemo } from 'react';
+import { X, TrendingUp, Sparkles, User, Award } from 'lucide-react';
+
+/**
+ * Converte string de data ('dd/mm', 'yyyy-mm-dd', ISO etc.) em Date com ano corrente
+ */
+function parseDateStringToDate(dateStr) {
+  if (!dateStr) return null;
+  const str = String(dateStr).trim();
+
+  if (/^\d{1,2}\/\d{1,2}$/.test(str)) {
+    const [d, m] = str.split('/').map(Number);
+    const now = new Date();
+    return new Date(now.getFullYear(), m - 1, d, 12, 0, 0);
+  }
+
+  const d = new Date(str);
+  if (!isNaN(d.getTime())) {
+    return d;
+  }
+  return null;
+}
+
+/**
+ * Formata data para 'dd/mm'
+ */
+function formatDisplayDate(dateVal) {
+  if (!dateVal) return '-';
+  const str = String(dateVal).trim();
+  if (/^\d{1,2}\/\d{1,2}$/.test(str)) {
+    const [d, m] = str.split('/');
+    return `${d.padStart(2, '0')}/${m.padStart(2, '0')}`;
+  }
+  const parsed = new Date(str);
+  if (!isNaN(parsed.getTime())) {
+    const day = String(parsed.getDate()).padStart(2, '0');
+    const month = String(parsed.getMonth() + 1).padStart(2, '0');
+    return `${day}/${month}`;
+  }
+  return str;
+}
+
+/**
+ * Calcula a pontuação da tarefa:
+ * - Se concluiu antes de 12h: 10 pontos
+ * - Se foi concluída no mesmo dia: 7 pontos
+ * - 1 dia de atraso: 6 pontos
+ * - 2 dias de atraso: 5 pontos
+ * - 3 dias: 4 pontos
+ * - 4 dias: 3 pontos
+ * - 5 dias: 2 pontos
+ * - Se passou de 7 dias (ou >= 6 dias de atraso): 1 ponto
+ */
+export function calculateTaskScore(task) {
+  const completedDateObj = parseDateStringToDate(task.completedAt || task.updatedAt || task.finalizadoEm);
+  const dueDateObj = parseDateStringToDate(task.dueDate);
+
+  // Se tem timestamp de conclusão ou objeto de data com hora
+  let finishedHour = null;
+  if (task.finishedTimestamp) {
+    finishedHour = new Date(task.finishedTimestamp).getHours();
+  } else if (task.updatedAt || task.finalizadoEm) {
+    const t = new Date(task.updatedAt || task.finalizadoEm);
+    if (!isNaN(t.getTime())) finishedHour = t.getHours();
+  }
+
+  // Se não tiver datas válidas, pontuação padrão de 7
+  if (!completedDateObj || !dueDateObj) {
+    if (finishedHour !== null && finishedHour < 12) return 10;
+    return 7;
+  }
+
+  // Normaliza para início do dia para comparar dias de atraso
+  const compDay = new Date(completedDateObj.getFullYear(), completedDateObj.getMonth(), completedDateObj.getDate());
+  const dueDay = new Date(dueDateObj.getFullYear(), dueDateObj.getMonth(), dueDateObj.getDate());
+
+  const diffMs = compDay.getTime() - dueDay.getTime();
+  const diffDays = Math.round(diffMs / (1000 * 60 * 60 * 24));
+
+  // Concluiu antes ou no prazo
+  if (diffDays <= 0) {
+    if (finishedHour !== null && finishedHour < 12) {
+      return 10;
+    }
+    return 7;
+  }
+
+  // Atrasos
+  if (diffDays === 1) return 6;
+  if (diffDays === 2) return 5;
+  if (diffDays === 3) return 4;
+  if (diffDays === 4) return 3;
+  if (diffDays === 5) return 2;
+  return 1; // 6 dias, 7 dias ou mais
+}
+
+/**
+ * Retorna selo de desempenho:
+ * Excelente: > 80%
+ * Bom: 60% a 80%
+ * Médio: 40% a 60%
+ * Ruim: 20% a 40%
+ * Péssimo: 0% a 20%
+ */
+export function getPerformanceBadge(percentage) {
+  if (percentage > 80) {
+    return { label: 'Excelente', color: '#16a34a', bg: '#f0fdf4', border: '#86efac' };
+  } else if (percentage >= 60) {
+    return { label: 'Bom', color: '#0f172a', bg: '#f8fafc', border: '#e2e8f0' };
+  } else if (percentage >= 40) {
+    return { label: 'Médio', color: '#d97706', bg: '#fffbeb', border: '#fde68a' };
+  } else if (percentage >= 20) {
+    return { label: 'Ruim', color: '#ea580c', bg: '#fff7ed', border: '#fed7aa' };
+  } else {
+    return { label: 'Péssimo', color: '#dc2626', bg: '#fef2f2', border: '#fecaca' };
+  }
+}
+
+export default function TaskResultsModal({
+  isOpen,
+  onClose,
+  completedTasks = [],
+  users = [],
+  currentUser = null
+}) {
+  // Usuário selecionado no modal (inicia com o currentUser ou primeiro usuário)
+  const [selectedUserId, setSelectedUserId] = useState(() => {
+    return currentUser?.id || (users[0]?.id || 'all');
+  });
+
+  if (!isOpen) return null;
+
+  // Normalizador de busca de usuário
+  const norm = (s) => String(s || '').toLowerCase().trim();
+
+  // Encontra usuário selecionado
+  const selectedUser = users.find(u => {
+    const uId = norm(u.id);
+    const uName = norm(u.name);
+    const target = norm(selectedUserId);
+    return uId === target || uName === target;
+  }) || users[0] || { name: 'Colaborador', id: 'default' };
+
+  // Filtra tarefas concluídas do usuário selecionado
+  const userCompletedTasks = completedTasks.filter(t => {
+    if (selectedUserId === 'all') return true;
+    const taskAssignee = norm(t.assignedTo);
+    const uId = norm(selectedUser.id);
+    const uName = norm(selectedUser.name);
+    return taskAssignee === uId || taskAssignee === uName || taskAssignee.includes(uName);
+  });
+
+  // Estatísticas do Usuário
+  const totalCompleted = userCompletedTasks.length;
+  
+  // Total de pontos
+  const totalPoints = userCompletedTasks.reduce((acc, t) => acc + calculateTaskScore(t), 0);
+
+  // Concluídas no prazo (pontuação >= 7 significa que foi entregue no mesmo dia ou com bônus de 12h)
+  const onTimeCount = userCompletedTasks.filter(t => calculateTaskScore(t) >= 7).length;
+
+  const onTimePercentage = totalCompleted > 0 ? Math.round((onTimeCount / totalCompleted) * 100) : 80;
+
+  const badgeInfo = getPerformanceBadge(onTimePercentage);
+
+  // Avatar dinâmico: se for Allyson usa o avatar_allyson_pop.png
+  const isAllyson = norm(selectedUser.name).includes('allyson') || norm(selectedUser.id).includes('allyson');
+  const userAvatarImage = isAllyson ? './avatar_allyson_pop.png' : (selectedUser.photoUrl || selectedUser.avatarUrl || null);
+
+  return (
+    <div
+      style={{
+        position: 'fixed',
+        inset: 0,
+        zIndex: 9999,
+        background: 'rgba(15, 23, 42, 0.45)',
+        backdropFilter: 'blur(5px)',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: '20px'
+      }}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div
+        style={{
+          background: '#ffffff',
+          borderRadius: '24px',
+          boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.25)',
+          width: '100%',
+          maxWidth: '1120px',
+          maxHeight: '90vh',
+          display: 'flex',
+          flexDirection: 'column',
+          position: 'relative',
+          overflow: 'hidden',
+          border: '1px solid #f1f5f9'
+        }}
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Botão de Fechar Elegante */}
+        <button
+          onClick={onClose}
+          title="Fechar"
+          style={{
+            position: 'absolute',
+            top: '20px',
+            right: '20px',
+            zIndex: 10,
+            width: '38px',
+            height: '38px',
+            borderRadius: '50%',
+            background: '#f8fafc',
+            border: '1px solid #e2e8f0',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            cursor: 'pointer',
+            color: '#64748b',
+            transition: 'all 0.15s ease'
+          }}
+          onMouseEnter={(e) => {
+            e.currentTarget.style.background = '#fee2e2';
+            e.currentTarget.style.color = '#ef4444';
+            e.currentTarget.style.borderColor = '#fca5a5';
+            e.currentTarget.style.transform = 'scale(1.05)';
+          }}
+          onMouseLeave={(e) => {
+            e.currentTarget.style.background = '#f8fafc';
+            e.currentTarget.style.color = '#64748b';
+            e.currentTarget.style.borderColor = '#e2e8f0';
+            e.currentTarget.style.transform = 'scale(1)';
+          }}
+        >
+          <X size={20} strokeWidth={2.5} />
+        </button>
+
+        {/* Topo do Modal: Seletor de Usuários */}
+        <div style={{ padding: '24px 28px 16px 28px', borderBottom: '1px solid #f1f5f9' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', overflowX: 'auto', paddingRight: '48px' }}>
+            {users.map(u => {
+              const isSelected = norm(selectedUserId) === norm(u.id) || norm(selectedUserId) === norm(u.name);
+              return (
+                <button
+                  key={u.id}
+                  onClick={() => setSelectedUserId(u.id)}
+                  style={{
+                    padding: '8px 18px',
+                    borderRadius: '9999px',
+                    fontSize: '13px',
+                    fontWeight: '700',
+                    border: isSelected ? '1.5px solid #7c3aed' : '1px solid #e2e8f0',
+                    background: isSelected ? '#ede9fe' : '#ffffff',
+                    color: isSelected ? '#6d28d9' : '#64748b',
+                    cursor: 'pointer',
+                    whiteSpace: 'nowrap',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '8px',
+                    transition: 'all 0.15s ease'
+                  }}
+                >
+                  <span style={{ fontSize: '14px' }}>👤</span>
+                  <span>{u.name}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Corpo Principal com Grid: Tabela à Esquerda + Painel do Usuário/Avatar à Direita */}
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'minmax(0, 1fr) 340px',
+            gap: '24px',
+            padding: '24px 28px',
+            overflowY: 'auto',
+            flex: 1
+          }}
+        >
+          {/* Coluna da Esquerda: Tabela de Tarefas Concluídas */}
+          <div
+            style={{
+              background: '#ffffff',
+              borderRadius: '16px',
+              border: '1px solid #e2e8f0',
+              overflow: 'hidden',
+              display: 'flex',
+              flexDirection: 'column'
+            }}
+          >
+            {/* Cabeçalho da Tabela */}
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: '110px 1fr 100px 110px 85px',
+                padding: '14px 20px',
+                background: '#f8fafc',
+                borderBottom: '1px solid #e2e8f0',
+                fontSize: '12px',
+                fontWeight: '800',
+                color: '#1e293b',
+                letterSpacing: '0.2px'
+              }}
+            >
+              <div>Marcador</div>
+              <div>Tarefa</div>
+              <div style={{ textAlign: 'center' }}>Data Prevista</div>
+              <div style={{ textAlign: 'center' }}>Data Concluída</div>
+              <div style={{ textAlign: 'center' }}>Pontuação</div>
+            </div>
+
+            {/* Linhas da Tabela */}
+            <div style={{ overflowY: 'auto', maxHeight: '480px' }}>
+              {userCompletedTasks.length === 0 ? (
+                <div style={{ padding: '60px 20px', textAlign: 'center', color: '#94a3b8' }}>
+                  <TrendingUp size={36} color="#cbd5e1" style={{ marginBottom: '12px' }} />
+                  <p style={{ margin: 0, fontSize: '14px', fontWeight: '600' }}>
+                    Nenhuma tarefa concluída encontrada para este usuário.
+                  </p>
+                </div>
+              ) : (
+                userCompletedTasks.map((t, idx) => {
+                  const score = calculateTaskScore(t);
+                  const isProduct = t.type === 'product_catalog' || t.productId;
+                  const marcador = isProduct ? 'Produto' : 'Simples';
+                  const taskDesc = t.title || t.sku || t.productId || 'Tarefa';
+                  const prevDate = formatDisplayDate(t.dueDate);
+                  const conclDate = formatDisplayDate(t.completedAt || t.updatedAt || t.finalizadoEm);
+
+                  return (
+                    <div
+                      key={t.id || idx}
+                      style={{
+                        display: 'grid',
+                        gridTemplateColumns: '110px 1fr 100px 110px 85px',
+                        padding: '16px 20px',
+                        borderBottom: '1px solid #f1f5f9',
+                        alignItems: 'center',
+                        fontSize: '13px',
+                        transition: 'background 0.15s ease'
+                      }}
+                      onMouseEnter={(e) => e.currentTarget.style.background = '#fcfdfe'}
+                      onMouseLeave={(e) => e.currentTarget.style.background = 'transparent'}
+                    >
+                      {/* Marcador */}
+                      <div style={{ fontWeight: '600', color: '#334155' }}>
+                        {marcador}
+                      </div>
+
+                      {/* Tarefa */}
+                      <div style={{ fontWeight: '800', color: '#0f172a', paddingRight: '12px' }}>
+                        {taskDesc}
+                      </div>
+
+                      {/* Data Prevista */}
+                      <div style={{ textAlign: 'center', fontWeight: '700', color: '#334155' }}>
+                        {prevDate}
+                      </div>
+
+                      {/* Data Concluída */}
+                      <div style={{ textAlign: 'center', fontWeight: '700', color: '#334155' }}>
+                        {conclDate}
+                      </div>
+
+                      {/* Pontuação */}
+                      <div style={{ textAlign: 'center', fontWeight: '900', color: '#0f172a', fontSize: '14px' }}>
+                        {score}
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </div>
+
+          {/* Coluna da Direita: Avatar e Métricas do Usuário */}
+          <div
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              justifyContent: 'center',
+              padding: '20px 10px',
+              position: 'relative'
+            }}
+          >
+            {/* Avatar em Destaque */}
+            <div style={{ width: '180px', height: '230px', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '16px' }}>
+              {userAvatarImage ? (
+                <img
+                  src={userAvatarImage}
+                  alt={selectedUser.name}
+                  style={{
+                    maxHeight: '100%',
+                    maxWidth: '100%',
+                    objectFit: 'contain',
+                    filter: 'drop-shadow(0 10px 15px rgba(0,0,0,0.12))'
+                  }}
+                  onError={(e) => {
+                    e.currentTarget.style.display = 'none';
+                    if (e.currentTarget.nextSibling) e.currentTarget.nextSibling.style.display = 'flex';
+                  }}
+                />
+              ) : null}
+              <div
+                style={{
+                  display: userAvatarImage ? 'none' : 'flex',
+                  width: '140px',
+                  height: '140px',
+                  borderRadius: '50%',
+                  background: 'linear-gradient(135deg, #ede9fe, #ddd6fe)',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  fontSize: '56px',
+                  boxShadow: '0 8px 20px rgba(109, 40, 217, 0.15)'
+                }}
+              >
+                👤
+              </div>
+            </div>
+
+            {/* Informações à direita do Avatar / Abaixo do Avatar */}
+            <div style={{ width: '100%', textAlign: 'center' }}>
+              {/* Selo de Desempenho */}
+              <div style={{ marginBottom: '16px' }}>
+                <span
+                  style={{
+                    fontSize: '22px',
+                    fontWeight: '900',
+                    color: badgeInfo.color,
+                    letterSpacing: '-0.3px'
+                  }}
+                >
+                  {badgeInfo.label}
+                </span>
+              </div>
+
+              {/* Total de Pontos */}
+              <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'center', gap: '6px', marginBottom: '14px' }}>
+                <span style={{ fontSize: '36px', fontWeight: '900', color: '#0f172a', lineHeight: 1 }}>
+                  {totalPoints}
+                </span>
+                <span style={{ fontSize: '13px', fontWeight: '800', color: '#475569' }}>
+                  Pontos
+                </span>
+              </div>
+
+              {/* Porcentagem de Concluídas no Prazo */}
+              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '2px' }}>
+                <span style={{ fontSize: '32px', fontWeight: '900', color: '#0f172a', lineHeight: 1 }}>
+                  {onTimePercentage}%
+                </span>
+                <span style={{ fontSize: '12px', fontWeight: '800', color: '#475569' }}>
+                  Concluídas no Prazo
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -200,7 +200,7 @@ function setupSheets() {
     fixTaskSheetHeaders(taskSheet, 'AtualizadoEm');
   }
 
-  // 5. Aba Tarefas Finalizadas: [ID, Tipo, SKU, AtribuidoPara, AtribuidoPor, CriadoPor, Prazo, Status, Marketplaces_JSON, Checklist_JSON, Observacoes, FinalizadoEm]
+  // 5. Aba Tarefas Finalizadas: [ID, Tipo, SKU, AtribuidoPara, AtribuidoPor, CriadoPor, Prazo, Status, Marketplaces_JSON, Checklist_JSON, Observacoes, FinalizadoEm, DataConcluida]
   let compTaskSheet = ss.getSheetByName(SHEETS.COMPLETED_TASKS);
   if (!compTaskSheet) {
     compTaskSheet = ss.insertSheet(SHEETS.COMPLETED_TASKS);
@@ -216,7 +216,8 @@ function setupSheets() {
       'Marketplaces_JSON',
       'Checklist_JSON',
       'Observacoes',
-      'FinalizadoEm'
+      'FinalizadoEm',
+      'DataConcluida'
     ]);
     styleHeader(compTaskSheet);
   } else {
@@ -432,6 +433,9 @@ function fixTaskSheetHeaders(sheet, dateHeaderName) {
     'ID', 'Tipo', 'SKU', 'AtribuidoPara', 'AtribuidoPor', 'CriadoPor',
     'Prazo', 'Status', 'Marketplaces_JSON', 'Checklist_JSON', 'Observacoes', dateHeaderName || 'AtualizadoEm'
   ];
+  if (sheet.getName() === SHEETS.COMPLETED_TASKS) {
+    expected.push('DataConcluida');
+  }
 
   for (let c = 0; c < expected.length; c++) {
     const currentVal = headers[c] ? headers[c].toLowerCase() : '';
@@ -959,6 +963,7 @@ function getTasksDataAsJson(sheetName) {
   const idxChecklist = headers.findIndex(h => h.includes('check'));
   const idxObs = headers.findIndex(h => h.includes('obs') || h.includes('nota'));
   const idxDataHora = headers.findIndex(h => h.includes('atualizado') || h.includes('finalizado') || h.includes('timestamp'));
+  const idxDataConcluida = headers.findIndex(h => h.includes('concluid') || h.includes('concluíd') || h.includes('dataconcluida') || h.includes('data_concluida'));
 
   return rows.map((r, index) => {
     let marketplaces = {};
@@ -1006,6 +1011,12 @@ function getTasksDataAsJson(sheetName) {
     }
 
     const timeField = (idxDataHora !== -1 && r[idxDataHora]) ? String(r[idxDataHora]) : '';
+    let completedAtVal = '';
+    if (idxDataConcluida !== -1 && r[idxDataConcluida]) {
+      completedAtVal = formatDueDateToDdMm(r[idxDataConcluida]);
+    } else if (timeField && sheetName === SHEETS.COMPLETED_TASKS) {
+      completedAtVal = formatDueDateToDdMm(timeField);
+    }
     const taskId = rawId || formatToFiveDigits(index + 1);
 
     return {
@@ -1024,7 +1035,8 @@ function getTasksDataAsJson(sheetName) {
       checklist: checklist,
       notes: notes,
       updatedAt: timeField,
-      finalizadoEm: timeField
+      finalizadoEm: timeField,
+      completedAt: completedAtVal || timeField
     };
   });
 }
@@ -1165,6 +1177,9 @@ function upsertCompletedTask(task) {
     finalId = getNextFormattedId([SHEETS.TASKS, SHEETS.COMPLETED_TASKS]);
   }
 
+  const now = new Date();
+  const completedDateFormatted = formatDueDateToDdMm(task.completedAt) || (String(now.getDate()).padStart(2, '0') + '/' + String(now.getMonth() + 1).padStart(2, '0'));
+
   const baseData = [
     task.type || 'product_catalog',
     task.sku || task.productId || task.title || '',
@@ -1176,7 +1191,8 @@ function upsertCompletedTask(task) {
     JSON.stringify(task.marketplaces || {}),
     JSON.stringify(task.checklist || []),
     task.notes || '',
-    new Date().toISOString()
+    now.toISOString(),
+    completedDateFormatted
   ];
 
   const rowData = hasIdCol ? [finalId, ...baseData] : baseData;
@@ -1210,6 +1226,9 @@ function moveTaskToCompleted(task) {
   }
 
   const targetSku = task.sku || task.productId || task.title || '';
+  const now = new Date();
+  const completedDateFormatted = formatDueDateToDdMm(task.completedAt) || (String(now.getDate()).padStart(2, '0') + '/' + String(now.getMonth() + 1).padStart(2, '0'));
+
   const baseData = [
     task.type || 'product_catalog',
     targetSku,
@@ -1221,7 +1240,8 @@ function moveTaskToCompleted(task) {
     JSON.stringify(task.marketplaces || {}),
     JSON.stringify(task.checklist || []),
     task.notes || '',
-    new Date().toISOString()
+    now.toISOString(),
+    completedDateFormatted
   ];
 
   const rowData = hasIdCol ? [finalId, ...baseData] : baseData;

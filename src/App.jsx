@@ -1430,6 +1430,7 @@ export default function App() {
         {activeTab === 'tarefas' && (
           <TasksView
             tasks={tasks}
+            completedTasks={completedTasks}
             users={users}
             products={products}
             platforms={platforms}
