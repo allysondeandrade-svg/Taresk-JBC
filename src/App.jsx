@@ -859,11 +859,43 @@ export default function App() {
     const now = new Date();
     const completedDate = `${String(now.getDate()).padStart(2, '0')}/${String(now.getMonth() + 1).padStart(2, '0')}`;
     
+    // Calcula pontuação da tarefa finalizada
+    let calculatedScore = 7;
+    try {
+      const currentHour = now.getHours();
+      // Se concluiu antes de 12h: 10 pontos
+      if (currentHour < 12) {
+        calculatedScore = 10;
+      } else {
+        // Compara com a data prevista
+        const [d, m] = String(taskToFinish.dueDate || '').split('/').map(Number);
+        if (d && m) {
+          const dueDay = new Date(now.getFullYear(), m - 1, d);
+          const compDay = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+          const diffDays = Math.round((compDay - dueDay) / (1000 * 60 * 60 * 24));
+          if (diffDays <= 0) calculatedScore = 7;
+          else if (diffDays === 1) calculatedScore = 6;
+          else if (diffDays === 2) calculatedScore = 5;
+          else if (diffDays === 3) calculatedScore = 4;
+          else if (diffDays === 4) calculatedScore = 3;
+          else if (diffDays === 5) calculatedScore = 2;
+          else calculatedScore = 1;
+        }
+      }
+    } catch (e) {}
+
+    const isProduct = taskToFinish.type === 'product_catalog' || taskToFinish.type === 'produto' || taskToFinish.productId || (taskToFinish.sku && taskToFinish.sku !== taskToFinish.title);
+    const marcador = isProduct ? 'Produto' : 'Simples';
+
     const finishedTask = {
       ...taskToFinish,
+      id: taskToFinish.id, // Preserva exatamente o mesmo ID
       status: 'completed',
       completedAt: completedDate,
-      finishedTimestamp: Date.now()
+      finishedTimestamp: Date.now(),
+      score: calculatedScore,
+      marcador: marcador,
+      descricao: taskToFinish.sku || taskToFinish.title || taskToFinish.productId || ''
     };
 
     setTasks(prev => prev.filter(t => t.id !== taskToFinish.id));

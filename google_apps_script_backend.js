@@ -200,29 +200,23 @@ function setupSheets() {
     fixTaskSheetHeaders(taskSheet, 'AtualizadoEm');
   }
 
-  // 5. Aba Tarefas Finalizadas: [ID, Tipo, SKU, AtribuidoPara, AtribuidoPor, CriadoPor, Prazo, Status, Marketplaces_JSON, Checklist_JSON, Observacoes, FinalizadoEm, DataConcluida]
+  // 5. Aba Tarefas Finalizadas: [ID, Marcador, Descrição, Usuário, Data Prevista, Data Concluída, Pontuação]
   let compTaskSheet = ss.getSheetByName(SHEETS.COMPLETED_TASKS);
   if (!compTaskSheet) {
     compTaskSheet = ss.insertSheet(SHEETS.COMPLETED_TASKS);
     compTaskSheet.appendRow([
       'ID',
-      'Tipo',
-      'SKU',
-      'AtribuidoPara',
-      'AtribuidoPor',
-      'CriadoPor',
-      'Prazo',
-      'Status',
-      'Marketplaces_JSON',
-      'Checklist_JSON',
-      'Observacoes',
-      'FinalizadoEm',
-      'DataConcluida'
+      'Marcador',
+      'Descrição',
+      'Usuário',
+      'Data Prevista',
+      'Data Concluída',
+      'Pontuação'
     ]);
     styleHeader(compTaskSheet);
   } else {
     ensureIdColumn(compTaskSheet, 'ID');
-    fixTaskSheetHeaders(compTaskSheet, 'FinalizadoEm');
+    fixCompletedTaskSheetHeaders(compTaskSheet);
   }
 
   // 6. Aba Configurações da Precificadora (Margens e Taxas)
@@ -416,6 +410,27 @@ function realignAndFixAnnotationRows(sheet) {
 
 function fixAnnotationSheetHeaders(sheet) {
   realignAndFixAnnotationRows(sheet);
+}
+
+function fixCompletedTaskSheetHeaders(sheet) {
+  const lastCol = Math.max(sheet.getLastColumn(), 1);
+  const headers = sheet.getRange(1, 1, 1, lastCol).getValues()[0].map(h => String(h || '').trim());
+  
+  const expected = [
+    'ID',
+    'Marcador',
+    'Descrição',
+    'Usuário',
+    'Data Prevista',
+    'Data Concluída',
+    'Pontuação'
+  ];
+
+  for (let c = 0; c < expected.length; c++) {
+    sheet.getRange(1, c + 1).setValue(expected[c]);
+  }
+
+  styleHeader(sheet);
 }
 
 function fixTaskSheetHeaders(sheet, dateHeaderName) {
@@ -947,23 +962,24 @@ function getTasksDataAsJson(sheetName) {
   const rows = values.slice(1);
 
   const idxId = headers.indexOf('id');
-  let idxTipo = headers.findIndex(h => h.includes('tipo') || h === 'type' || h === 'x');
+  let idxTipo = headers.findIndex(h => h.includes('marcador') || h.includes('tipo') || h === 'type' || h === 'x');
   if (idxTipo === -1 && headers.indexOf('id') === 0 && headers.length > 1) {
     idxTipo = 1;
   }
 
-  const idxProdId = headers.findIndex(h => h.includes('produtoid') || h.includes('produto') || h.includes('sku'));
-  const idxTitulo = headers.findIndex(h => h.includes('titulo') || h.includes('nome'));
-  const idxAtribPara = headers.findIndex(h => h.includes('atrib') && h.includes('para'));
+  const idxProdId = headers.findIndex(h => h.includes('descri') || h.includes('produtoid') || h.includes('produto') || h.includes('sku'));
+  const idxTitulo = headers.findIndex(h => h.includes('descri') || h.includes('titulo') || h.includes('nome'));
+  const idxAtribPara = headers.findIndex(h => h.includes('usuário') || h.includes('usuario') || (h.includes('atrib') && h.includes('para')));
   const idxAtribPor = headers.findIndex(h => h.includes('atrib') && h.includes('por'));
   const idxCriadoPor = headers.findIndex(h => h.includes('criado'));
-  const idxPrazo = headers.findIndex(h => h.includes('prazo') || h.includes('data'));
+  const idxPrazo = headers.findIndex(h => h.includes('data prevista') || h.includes('prevista') || h.includes('prazo') || h.includes('data'));
   const idxStatus = headers.findIndex(h => h.includes('status'));
   const idxMarketplaces = headers.findIndex(h => h.includes('market') || h.includes('canal'));
   const idxChecklist = headers.findIndex(h => h.includes('check'));
   const idxObs = headers.findIndex(h => h.includes('obs') || h.includes('nota'));
   const idxDataHora = headers.findIndex(h => h.includes('atualizado') || h.includes('finalizado') || h.includes('timestamp'));
   const idxDataConcluida = headers.findIndex(h => h.includes('concluid') || h.includes('concluíd') || h.includes('dataconcluida') || h.includes('data_concluida'));
+  const idxPontuacao = headers.findIndex(h => h.includes('pontua') || h.includes('score'));
 
   return rows.map((r, index) => {
     let marketplaces = {};
@@ -1017,6 +1033,7 @@ function getTasksDataAsJson(sheetName) {
     } else if (timeField && sheetName === SHEETS.COMPLETED_TASKS) {
       completedAtVal = formatDueDateToDdMm(timeField);
     }
+    const scoreVal = (idxPontuacao !== -1 && r[idxPontuacao] !== '') ? Number(r[idxPontuacao]) : null;
     const taskId = rawId || formatToFiveDigits(index + 1);
 
     return {
@@ -1036,7 +1053,8 @@ function getTasksDataAsJson(sheetName) {
       notes: notes,
       updatedAt: timeField,
       finalizadoEm: timeField,
-      completedAt: completedAtVal || timeField
+      completedAt: completedAtVal || timeField,
+      score: scoreVal
     };
   });
 }
@@ -1180,22 +1198,33 @@ function upsertCompletedTask(task) {
   const now = new Date();
   const completedDateFormatted = formatDueDateToDdMm(task.completedAt) || (String(now.getDate()).padStart(2, '0') + '/' + String(now.getMonth() + 1).padStart(2, '0'));
 
-  const baseData = [
-    task.type || 'product_catalog',
-    task.sku || task.productId || task.title || '',
-    task.assignedTo || '',
-    task.assignedByName || '',
-    task.createdById || '',
-    formatDueDateToDdMm(task.dueDate) || '25/10',
-    'completed',
-    JSON.stringify(task.marketplaces || {}),
-    JSON.stringify(task.checklist || []),
-    task.notes || '',
-    now.toISOString(),
-    completedDateFormatted
-  ];
+  // Define Marcador: 'Produto' se for produto ou tiver SKU, senão 'Simples'
+  let marcador = 'Simples';
+  if (task.type === 'product_catalog' || task.type === 'produto' || task.productId || (task.sku && task.sku !== task.title)) {
+    marcador = 'Produto';
+  } else if (task.marcador) {
+    marcador = task.marcador;
+  }
 
-  const rowData = hasIdCol ? [finalId, ...baseData] : baseData;
+  // Descrição: SKU ou título
+  const descricao = task.sku || task.title || task.productId || '';
+  // Usuário: Nome do colaborador ou assignedTo
+  const usuario = task.assignedByName || task.assignedTo || '';
+  // Data Prevista
+  const dataPrevista = formatDueDateToDdMm(task.dueDate) || '25/10';
+  // Pontuação (calculada ou enviada)
+  const pontuacao = (task.score !== undefined && task.score !== null) ? task.score : (task.pontuacao !== undefined ? task.pontuacao : 7);
+
+  // Formato novo da planilha: [ID, Marcador, Descrição, Usuário, Data Prevista, Data Concluída, Pontuação]
+  const rowData = [
+    finalId,
+    marcador,
+    descricao,
+    usuario,
+    dataPrevista,
+    completedDateFormatted,
+    pontuacao
+  ];
 
   if (rowIndex > 0) {
     compSheet.getRange(rowIndex, 1, 1, rowData.length).setValues([rowData]);
@@ -1216,35 +1245,38 @@ function moveTaskToCompleted(task) {
 
   deleteTaskRecord(SHEETS.TASKS, task);
 
-  const values = compSheet.getDataRange().getValues();
-  const headers = values.length > 0 ? values[0].map(h => String(h).toLowerCase().trim()) : [];
-  const hasIdCol = headers.indexOf('id') !== -1;
-
   let finalId = String(task.id || '').trim();
   if (!finalId) {
     finalId = getNextFormattedId([SHEETS.TASKS, SHEETS.COMPLETED_TASKS]);
   }
 
-  const targetSku = task.sku || task.productId || task.title || '';
   const now = new Date();
   const completedDateFormatted = formatDueDateToDdMm(task.completedAt) || (String(now.getDate()).padStart(2, '0') + '/' + String(now.getMonth() + 1).padStart(2, '0'));
 
-  const baseData = [
-    task.type || 'product_catalog',
-    targetSku,
-    task.assignedTo || '',
-    task.assignedByName || '',
-    task.createdById || '',
-    formatDueDateToDdMm(task.dueDate) || '25/10',
-    'completed',
-    JSON.stringify(task.marketplaces || {}),
-    JSON.stringify(task.checklist || []),
-    task.notes || '',
-    now.toISOString(),
-    completedDateFormatted
+  // Define Marcador: 'Produto' ou 'Simples'
+  let marcador = 'Simples';
+  if (task.type === 'product_catalog' || task.type === 'produto' || task.productId || (task.sku && task.sku !== task.title)) {
+    marcador = 'Produto';
+  } else if (task.marcador) {
+    marcador = task.marcador;
+  }
+
+  const descricao = task.sku || task.title || task.productId || '';
+  const usuario = task.assignedByName || task.assignedTo || '';
+  const dataPrevista = formatDueDateToDdMm(task.dueDate) || '25/10';
+  const pontuacao = (task.score !== undefined && task.score !== null) ? task.score : (task.pontuacao !== undefined ? task.pontuacao : 7);
+
+  // Formato novo da planilha: [ID, Marcador, Descrição, Usuário, Data Prevista, Data Concluída, Pontuação]
+  const rowData = [
+    finalId,
+    marcador,
+    descricao,
+    usuario,
+    dataPrevista,
+    completedDateFormatted,
+    pontuacao
   ];
 
-  const rowData = hasIdCol ? [finalId, ...baseData] : baseData;
   compSheet.appendRow(rowData);
   return { id: finalId, movedToCompleted: true };
 }

@@ -455,19 +455,19 @@ export default function TaskResultsModal({
             </div>
           </div>
 
-          {/* Coluna da Direita: Avatar e Métricas do Usuário */}
+          {/* Coluna da Direita: Avatar e Métricas do Usuário conforme Foto 1 */}
           <div
             style={{
               display: 'flex',
               flexDirection: 'column',
               alignItems: 'center',
-              justifyContent: 'center',
-              padding: '20px 10px',
+              justifyContent: 'flex-start',
+              padding: '10px 10px',
               position: 'relative'
             }}
           >
-            {/* Avatar em Destaque */}
-            <div style={{ width: '180px', height: '230px', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '16px' }}>
+            {/* Avatar em Destaque (Sem sombra e tamanho aumentado) */}
+            <div style={{ width: '220px', height: '270px', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '12px' }}>
               {userAvatarImage ? (
                 <img
                   src={userAvatarImage}
@@ -475,8 +475,7 @@ export default function TaskResultsModal({
                   style={{
                     maxHeight: '100%',
                     maxWidth: '100%',
-                    objectFit: 'contain',
-                    filter: 'drop-shadow(0 10px 15px rgba(0,0,0,0.12))'
+                    objectFit: 'contain'
                   }}
                   onError={(e) => {
                     e.currentTarget.style.display = 'none';
@@ -487,29 +486,28 @@ export default function TaskResultsModal({
               <div
                 style={{
                   display: userAvatarImage ? 'none' : 'flex',
-                  width: '140px',
-                  height: '140px',
+                  width: '160px',
+                  height: '160px',
                   borderRadius: '50%',
-                  background: 'linear-gradient(135deg, #ede9fe, #ddd6fe)',
+                  background: '#f1f5f9',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  fontSize: '56px',
-                  boxShadow: '0 8px 20px rgba(109, 40, 217, 0.15)'
+                  fontSize: '64px'
                 }}
               >
                 👤
               </div>
             </div>
 
-            {/* Informações à direita do Avatar / Abaixo do Avatar */}
-            <div style={{ width: '100%', textAlign: 'center' }}>
-              {/* Selo de Desempenho */}
-              <div style={{ marginBottom: '14px' }}>
+            {/* Informações abaixo do Avatar conforme Foto 1 */}
+            <div style={{ width: '100%', maxWidth: '280px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
+              {/* Selo de Desempenho Centralizado */}
+              <div style={{ textAlign: 'center', marginBottom: '4px' }}>
                 <span
                   style={{
-                    fontSize: '22px',
+                    fontSize: '26px',
                     fontWeight: '900',
-                    color: badgeInfo.color,
+                    color: badgeInfo.color === '#0f172a' ? '#16a34a' : badgeInfo.color,
                     letterSpacing: '-0.3px'
                   }}
                 >
@@ -517,33 +515,33 @@ export default function TaskResultsModal({
                 </span>
               </div>
 
-              {/* Quantidade de Tarefas Concluídas (Acima de Pontos) */}
-              <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'center', gap: '6px', marginBottom: '10px' }}>
-                <span style={{ fontSize: '32px', fontWeight: '900', color: '#0f172a', lineHeight: 1 }}>
+              {/* Linha 1: Tarefas Concluídas (Texto à esquerda, Número gigante à direita) */}
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <span style={{ fontSize: '15px', fontWeight: '800', color: '#1e293b' }}>
+                  Tarefas Concluídas
+                </span>
+                <span style={{ fontSize: '42px', fontWeight: '900', color: '#0f172a', lineHeight: 1 }}>
                   {totalCompleted}
                 </span>
-                <span style={{ fontSize: '13px', fontWeight: '800', color: '#475569' }}>
-                  {totalCompleted === 1 ? 'Tarefa Concluída' : 'Tarefas Concluídas'}
-                </span>
               </div>
 
-              {/* Total de Pontos */}
-              <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'center', gap: '6px', marginBottom: '14px' }}>
-                <span style={{ fontSize: '36px', fontWeight: '900', color: '#0f172a', lineHeight: 1 }}>
+              {/* Linha 2: Pontos (Texto à esquerda, Número gigante à direita) */}
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <span style={{ fontSize: '15px', fontWeight: '800', color: '#1e293b' }}>
+                  Pontos
+                </span>
+                <span style={{ fontSize: '46px', fontWeight: '900', color: '#0f172a', lineHeight: 1 }}>
                   {totalPoints}
                 </span>
-                <span style={{ fontSize: '13px', fontWeight: '800', color: '#475569' }}>
-                  {totalPoints === 1 ? 'Ponto' : 'Pontos'}
-                </span>
               </div>
 
-              {/* Porcentagem de Concluídas no Prazo */}
-              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '2px' }}>
-                <span style={{ fontSize: '32px', fontWeight: '900', color: '#0f172a', lineHeight: 1 }}>
-                  {onTimePercentage}%
-                </span>
-                <span style={{ fontSize: '12px', fontWeight: '800', color: '#475569' }}>
+              {/* Linha 3: Concluídas no Prazo (Texto à esquerda, Porcentagem gigante à direita) */}
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <span style={{ fontSize: '15px', fontWeight: '800', color: '#1e293b' }}>
                   Concluídas no Prazo
+                </span>
+                <span style={{ fontSize: '38px', fontWeight: '900', color: '#0f172a', lineHeight: 1 }}>
+                  {onTimePercentage}%
                 </span>
               </div>
             </div>
