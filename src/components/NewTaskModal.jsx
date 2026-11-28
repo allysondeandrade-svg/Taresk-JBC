@@ -174,6 +174,7 @@ export default function NewTaskModal({
       onCreateTask({
         id: 'task_' + Date.now(),
         type: 'simple',
+        marcador: 'Simples',
         productId: null,
         title: description.trim(),
         assignedTo: assignedTargetUser.id,
@@ -293,6 +294,7 @@ export default function NewTaskModal({
       onCreateTask({
         id: 'task_' + Date.now(),
         type: 'product_catalog',
+        marcador: 'Produto',
         productId: finalProductId,
         sku: finalSku,
         title: title,

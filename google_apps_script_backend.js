@@ -1138,18 +1138,22 @@ function upsertTask(task) {
 
   // Define Marcador: 'Produto' ou 'Simples'
   let marcador = 'Simples';
-  if (task.type === 'product_catalog' || task.type === 'produto' || task.productId || (task.sku && task.sku !== task.title)) {
-    marcador = 'Produto';
-  } else if (task.marcador) {
+  if (task.marcador) {
     marcador = task.marcador;
+  } else if (task.type === 'product_catalog' || task.type === 'produto' || task.productId || (task.sku && task.sku !== task.title)) {
+    marcador = 'Produto';
   }
 
   const descricao = task.sku || task.title || task.productId || '';
   const usuario = task.assignedByName || task.assignedTo || '';
   const dataPrevista = formatDueDateToDdMm(task.dueDate) || '25/10';
-  const dataConcluida = task.completedAt ? formatDueDateToDdMm(task.completedAt) : '';
   const statusStr = (task.status === 'completed' || task.status === 'Concluída' || task.status === 'concluida') ? 'Concluída' : 'Atual';
-  const pontuacao = (task.score !== undefined && task.score !== null && task.score !== '') ? task.score : (task.pontuacao !== undefined ? task.pontuacao : '');
+  
+  // Se a tarefa está com status Atual (ainda não concluída), Data Concluída e Pontuação ficam em branco
+  const dataConcluida = statusStr === 'Concluída' && task.completedAt ? formatDueDateToDdMm(task.completedAt) : '';
+  const pontuacao = statusStr === 'Concluída' && task.score !== undefined && task.score !== null && task.score !== '' 
+    ? task.score 
+    : (statusStr === 'Concluída' && task.pontuacao !== undefined && task.pontuacao !== null ? task.pontuacao : '');
 
   // Formato da Aba Unificada: [ID, Marcador, Descrição, Usuário, Data Prevista, Data Concluída, Status, Pontuação, Marketplaces_JSON, Checklist_JSON, Observacoes, AtualizadoEm]
   const rowData = [
