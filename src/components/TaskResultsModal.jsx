@@ -117,7 +117,10 @@ export function calculateTaskScore(task) {
  * Ruim: 20% a 40%
  * Péssimo: 0% a 20%
  */
-export function getPerformanceBadge(percentage) {
+export function getPerformanceBadge(percentage, totalCompleted = 1) {
+  if (totalCompleted === 0) {
+    return { label: 'Sem Tarefas', color: '#64748b', bg: '#f8fafc', border: '#e2e8f0' };
+  }
   if (percentage > 80) {
     return { label: 'Excelente', color: '#16a34a', bg: '#f0fdf4', border: '#86efac' };
   } else if (percentage >= 60) {
@@ -255,9 +258,9 @@ export default function TaskResultsModal({
   // Concluídas no prazo (pontuação >= 5 significa que foi entregue no dia previsto, com antecedência ou bônus)
   const onTimeCount = userCompletedTasks.filter(t => calculateTaskScore(t) >= 5).length;
 
-  const onTimePercentage = totalCompleted > 0 ? Math.round((onTimeCount / totalCompleted) * 100) : 80;
+  const onTimePercentage = totalCompleted > 0 ? Math.round((onTimeCount / totalCompleted) * 100) : 0;
 
-  const badgeInfo = getPerformanceBadge(onTimePercentage);
+  const badgeInfo = getPerformanceBadge(onTimePercentage, totalCompleted);
 
   return (
     <div
