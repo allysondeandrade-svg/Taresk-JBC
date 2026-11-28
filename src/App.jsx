@@ -843,25 +843,28 @@ export default function App() {
     const completedDate = `${String(now.getDate()).padStart(2, '0')}/${String(now.getMonth() + 1).padStart(2, '0')}`;
     
     // Calcula pontuação da tarefa finalizada
-    let calculatedScore = 7;
+    let calculatedScore = 5;
     try {
       const currentHour = now.getHours();
       // Se concluiu antes de 12h: 10 pontos
       if (currentHour < 12) {
         calculatedScore = 10;
       } else {
-        // Compara com a data prevista
+        // Compara com a data prevista:
+        // Mais de 2 dias antes ou 2 dias antes: 7 pontos
+        // Dia anterior: 6 pontos
+        // Dia previsto: 5 pontos
+        // Dia seguinte (1 dia de atraso): 2 pontos
+        // A partir do 3º dia (2 dias ou mais de atraso): 1 ponto
         const [d, m] = String(taskToFinish.dueDate || '').split('/').map(Number);
         if (d && m) {
           const dueDay = new Date(now.getFullYear(), m - 1, d);
           const compDay = new Date(now.getFullYear(), now.getMonth(), now.getDate());
           const diffDays = Math.round((compDay - dueDay) / (1000 * 60 * 60 * 24));
-          if (diffDays <= 0) calculatedScore = 7;
-          else if (diffDays === 1) calculatedScore = 6;
-          else if (diffDays === 2) calculatedScore = 5;
-          else if (diffDays === 3) calculatedScore = 4;
-          else if (diffDays === 4) calculatedScore = 3;
-          else if (diffDays === 5) calculatedScore = 2;
+          if (diffDays <= -2) calculatedScore = 7;
+          else if (diffDays === -1) calculatedScore = 6;
+          else if (diffDays === 0) calculatedScore = 5;
+          else if (diffDays === 1) calculatedScore = 2;
           else calculatedScore = 1;
         }
       }

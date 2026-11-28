@@ -41,18 +41,26 @@ function formatDisplayDate(dateVal) {
 }
 
 /**
- * Calcula a pontuação da tarefa:
- * - Se concluiu antes de 12h: 10 pontos
- * - Se foi concluída no mesmo dia: 7 pontos
- * - 1 dia de atraso: 6 pontos
- * - 2 dias de atraso: 5 pontos
- * - 3 dias: 4 pontos
- * - 4 dias: 3 pontos
- * - 5 dias: 2 pontos
- * - Se passou de 7 dias (ou >= 6 dias de atraso): 1 ponto
+ * Calcula a pontuação da tarefa conforme a nova regra:
+ * Se concluída antes de 12h: 10 pontos (bônus super antecipado)
+ * Comparação de dias (Data Concluída vs Data Prevista):
+ * - Mais de 2 dias antes: 7 pontos
+ * - 2 dias antes: 7 pontos
+ * - Dia anterior (1 dia antes): 6 pontos
+ * - Dia previsto (no mesmo dia): 5 pontos
+ * - Dia seguinte (1 dia de atraso): 2 pontos
+ * - A partir do 3º dia (2 dias ou mais de atraso): 1 ponto
  */
 export function calculateTaskScore(task) {
   if (!task) return 0;
+  // Se a tarefa já tiver score pré-definido e válido diferente de nulo
+  if (task.score !== undefined && task.score !== null && task.score !== '' && !isNaN(Number(task.score))) {
+    return Number(task.score);
+  }
+  if (task.pontuacao !== undefined && task.pontuacao !== null && task.pontuacao !== '' && !isNaN(Number(task.pontuacao))) {
+    return Number(task.pontuacao);
+  }
+
   const completedDateObj = parseDateStringToDate(task.completedAt || task.updatedAt || task.finalizadoEm);
   const dueDateObj = parseDateStringToDate(task.dueDate);
 
@@ -65,34 +73,40 @@ export function calculateTaskScore(task) {
     if (!isNaN(t.getTime())) finishedHour = t.getHours();
   }
 
-  // Se não tiver datas válidas, pontuação padrão de 7
-  if (!completedDateObj || !dueDateObj) {
-    if (finishedHour !== null && finishedHour < 12) return 10;
-    return 7;
+  // Se concluiu antes de 12h: 10 pontos
+  if (finishedHour !== null && finishedHour < 12) {
+    return 10;
   }
 
-  // Normaliza para início do dia para comparar dias de atraso
+  // Se não tiver datas válidas para comparar, pontuação padrão de 5 (dia previsto)
+  if (!completedDateObj || !dueDateObj) {
+    return 5;
+  }
+
+  // Normaliza para início do dia para comparar
   const compDay = new Date(completedDateObj.getFullYear(), completedDateObj.getMonth(), completedDateObj.getDate());
   const dueDay = new Date(dueDateObj.getFullYear(), dueDateObj.getMonth(), dueDateObj.getDate());
 
   const diffMs = compDay.getTime() - dueDay.getTime();
   const diffDays = Math.round(diffMs / (1000 * 60 * 60 * 24));
+  // diffDays:
+  // <= -2 : 2 ou mais dias antes -> 7 pontos
+  // == -1 : 1 dia antes (dia anterior) -> 6 pontos
+  // == 0  : dia previsto -> 5 pontos
+  // == 1  : dia seguinte (1 dia de atraso) -> 2 pontos
+  // >= 2  : a partir de 2 dias de atraso (3º dia a contar do prazo) -> 1 ponto
 
-  // Concluiu antes ou no prazo
-  if (diffDays <= 0) {
-    if (finishedHour !== null && finishedHour < 12) {
-      return 10;
-    }
+  if (diffDays <= -2) {
     return 7;
+  } else if (diffDays === -1) {
+    return 6;
+  } else if (diffDays === 0) {
+    return 5;
+  } else if (diffDays === 1) {
+    return 2;
+  } else {
+    return 1;
   }
-
-  // Atrasos
-  if (diffDays === 1) return 6;
-  if (diffDays === 2) return 5;
-  if (diffDays === 3) return 4;
-  if (diffDays === 4) return 3;
-  if (diffDays === 5) return 2;
-  return 1; // 6 dias, 7 dias ou mais
 }
 
 /**
@@ -238,8 +252,8 @@ export default function TaskResultsModal({
   // Total de pontos
   const totalPoints = userCompletedTasks.reduce((acc, t) => acc + calculateTaskScore(t), 0);
 
-  // Concluídas no prazo (pontuação >= 7 significa que foi entregue no mesmo dia ou com bônus de 12h)
-  const onTimeCount = userCompletedTasks.filter(t => calculateTaskScore(t) >= 7).length;
+  // Concluídas no prazo (pontuação >= 5 significa que foi entregue no dia previsto, com antecedência ou bônus)
+  const onTimeCount = userCompletedTasks.filter(t => calculateTaskScore(t) >= 5).length;
 
   const onTimePercentage = totalCompleted > 0 ? Math.round((onTimeCount / totalCompleted) * 100) : 80;
 
