@@ -1022,13 +1022,13 @@ function getTasksDataAsJson(sheetName) {
     const createdById = (idxCriadoPor !== -1 && r[idxCriadoPor]) ? String(r[idxCriadoPor]).trim() : String(r[5] || '').trim();
     const dueDate = formatDueDateToDdMm(idxPrazo !== -1 ? r[idxPrazo] : r[6]);
     const rawStatus = (idxStatus !== -1 && r[idxStatus]) ? String(r[idxStatus]).trim().toLowerCase() : '';
-    let status = 'in_progress';
+    var finalStatus = 'in_progress';
     if (rawStatus === 'concluída' || rawStatus === 'concluida' || rawStatus === 'completed' || sheetName === SHEETS.COMPLETED_TASKS) {
-      status = 'completed';
+      finalStatus = 'completed';
     } else if (rawStatus === 'atual' || rawStatus === 'em andamento' || rawStatus === 'in_progress' || rawStatus === 'active') {
-      status = 'in_progress';
+      finalStatus = 'in_progress';
     } else if (rawStatus) {
-      status = rawStatus;
+      finalStatus = rawStatus;
     }
     var notes = (idxObs !== -1 && r[idxObs]) ? String(r[idxObs]) : '';
     var recurrenceData = null;
@@ -1061,7 +1061,7 @@ function getTasksDataAsJson(sheetName) {
       assignedByName: assignedByName,
       createdById: createdById,
       dueDate: dueDate,
-      status: status,
+      status: finalStatus,
       recurrence: recurrenceData,
       marketplaces: marketplaces,
       checklist: checklist,
