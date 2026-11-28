@@ -123,23 +123,49 @@ export default function TaskResultsModal({
   users = [],
   currentUser = null
 }) {
-  // Usuário selecionado no modal (inicia com o currentUser ou primeiro usuário)
+  // Normalizador de busca de usuário
+  const norm = (s) => String(s || '').toLowerCase().trim();
+
+  // Ordem prioritária exigida: Jeremias, Johnathan, Allyson, João
+  const ORDER_PRIORITY = ['jeremias', 'johnathan', 'jonathan', 'allyson', 'joao', 'joão'];
+
+  const sortedUsers = useMemo(() => {
+    if (!users || users.length === 0) return [];
+    return [...users].sort((a, b) => {
+      const nameA = norm(a.name);
+      const nameB = norm(b.name);
+      let idxA = ORDER_PRIORITY.findIndex(p => nameA.includes(p));
+      let idxB = ORDER_PRIORITY.findIndex(p => nameB.includes(p));
+      if (idxA === -1) idxA = 999;
+      if (idxB === -1) idxB = 999;
+      if (idxA !== idxB) return idxA - idxB;
+      return nameA.localeCompare(nameB);
+    });
+  }, [users]);
+
+  // Usuário selecionado no modal (inicia com Jeremias, ou currentUser, ou primeiro da lista ordenada)
   const [selectedUserId, setSelectedUserId] = useState(() => {
-    return currentUser?.id || (users[0]?.id || 'all');
+    if (currentUser?.id) {
+      const matchInSorted = sortedUsers.find(u => norm(u.id) === norm(currentUser.id) || norm(u.name) === norm(currentUser.name));
+      if (matchInSorted) return matchInSorted.id;
+    }
+    return sortedUsers[0]?.id || users[0]?.id || 'all';
   });
 
   if (!isOpen) return null;
 
-  // Normalizador de busca de usuário
-  const norm = (s) => String(s || '').toLowerCase().trim();
-
   // Encontra usuário selecionado
-  const selectedUser = users.find(u => {
+  const selectedUser = sortedUsers.find(u => {
     const uId = norm(u.id);
     const uName = norm(u.name);
     const target = norm(selectedUserId);
     return uId === target || uName === target;
-  }) || users[0] || { name: 'Colaborador', id: 'default' };
+  }) || users.find(u => {
+    const uId = norm(u.id);
+    const uName = norm(u.name);
+    const target = norm(selectedUserId);
+    return uId === target || uName === target;
+  }) || sortedUsers[0] || users[0] || { name: 'Colaborador', id: 'default' };
 
   // Filtra tarefas concluídas do usuário selecionado
   const userCompletedTasks = completedTasks.filter(t => {
@@ -163,9 +189,29 @@ export default function TaskResultsModal({
 
   const badgeInfo = getPerformanceBadge(onTimePercentage);
 
-  // Avatar dinâmico: se for Allyson usa o avatar_allyson_pop.png
-  const isAllyson = norm(selectedUser.name).includes('allyson') || norm(selectedUser.id).includes('allyson');
-  const userAvatarImage = isAllyson ? './avatar_allyson_pop.png' : (selectedUser.photoUrl || selectedUser.avatarUrl || null);
+  // Mapeamento dinâmico de avatares com base no usuário selecionado:
+  // Jeremias: avatar_jeremias.png
+  // Johnathan: avatar_johnathan.png
+  // Allyson: avatar_allyson.png
+  // João: avatar_joao.png
+  const userAvatarImage = useMemo(() => {
+    const uName = norm(selectedUser.name);
+    const uId = norm(selectedUser.id);
+
+    if (uName.includes('jeremias') || uId.includes('jeremias')) {
+      return './avatar_jeremias.png';
+    }
+    if (uName.includes('johnathan') || uName.includes('jonathan') || uId.includes('johnathan') || uId.includes('jonathan')) {
+      return './avatar_johnathan.png';
+    }
+    if (uName.includes('allyson') || uId.includes('allyson')) {
+      return './avatar_allyson.png';
+    }
+    if (uName.includes('joao') || uName.includes('joão') || uId.includes('joao') || uId.includes('joão')) {
+      return './avatar_joao.png';
+    }
+    return selectedUser.photoUrl || selectedUser.avatarUrl || null;
+  }, [selectedUser]);
 
   return (
     <div
@@ -237,10 +283,10 @@ export default function TaskResultsModal({
           <X size={20} strokeWidth={2.5} />
         </button>
 
-        {/* Topo do Modal: Seletor de Usuários */}
+        {/* Topo do Modal: Seletor de Usuários na ordem Jeremias, Johnathan, Allyson, João */}
         <div style={{ padding: '24px 28px 16px 28px', borderBottom: '1px solid #f1f5f9' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', overflowX: 'auto', paddingRight: '48px' }}>
-            {users.map(u => {
+            {sortedUsers.map(u => {
               const isSelected = norm(selectedUserId) === norm(u.id) || norm(selectedUserId) === norm(u.name);
               return (
                 <button
