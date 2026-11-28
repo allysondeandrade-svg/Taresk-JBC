@@ -423,16 +423,11 @@ export default function App() {
             }
 
             // 1. Atualiza as tarefas que vieram da planilha
+            // Tarefas vindas da planilha têm autoridade, a menos que tenham sido editadas no app há menos de 10 segundos
             const updatedIncoming = activeIncoming.map(incomingTask => {
-              const localMatch = prevTasks.find(pt => {
-                if (pt.id && incomingTask.id && String(pt.id) === String(incomingTask.id)) {
-                  return true;
-                }
-                return false;
-              });
+              const localMatch = prevTasks.find(pt => pt.id && incomingTask.id && String(pt.id) === String(incomingTask.id));
               const lastLocalUpdate = localMatch ? (localTaskUpdatesRef.current[localMatch.id] || localTaskUpdatesRef.current[String(localMatch.id)] || 0) : 0;
-              // Se foi editado localmente há menos de 45 segundos, preserva o estado local mais recente
-              if (localMatch && (now - lastLocalUpdate < 45000)) {
+              if (localMatch && (now - lastLocalUpdate < 10000)) {
                 return localMatch;
               }
               return incomingTask;

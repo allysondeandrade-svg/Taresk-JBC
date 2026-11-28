@@ -974,19 +974,20 @@ function getTasksDataAsJson(sheetName) {
     idxTipo = 1;
   }
 
-  const idxProdId = headers.findIndex(h => h.includes('descri') || h.includes('produtoid') || h.includes('produto') || h.includes('sku'));
-  const idxTitulo = headers.findIndex(h => h.includes('descri') || h.includes('titulo') || h.includes('nome'));
+  const idxDescricao = headers.findIndex(h => h.includes('descri') || h.includes('tarefa'));
+  const idxProdId = idxDescricao !== -1 ? idxDescricao : headers.findIndex(h => h.includes('produtoid') || h.includes('produto') || h.includes('sku'));
+  const idxTitulo = idxDescricao !== -1 ? idxDescricao : headers.findIndex(h => h.includes('titulo') || h.includes('nome'));
   const idxAtribPara = headers.findIndex(h => h.includes('usuário') || h.includes('usuario') || (h.includes('atrib') && h.includes('para')));
   const idxAtribPor = headers.findIndex(h => h.includes('atrib') && h.includes('por'));
   const idxCriadoPor = headers.findIndex(h => h.includes('criado'));
-  const idxPrazo = headers.findIndex(h => h.includes('data prevista') || h.includes('prevista') || h.includes('prazo') || h.includes('data'));
+  const idxPrazo = headers.findIndex(h => h.includes('prevista') || h.includes('prazo') || (h.includes('data') && !h.includes('concluid') && !h.includes('concluíd')));
+  const idxDataConcluida = headers.findIndex(h => h.includes('concluid') || h.includes('concluíd') || h.includes('conclus'));
   const idxStatus = headers.findIndex(h => h.includes('status'));
+  const idxPontuacao = headers.findIndex(h => h.includes('pontua') || h.includes('score'));
   const idxMarketplaces = headers.findIndex(h => h.includes('market') || h.includes('canal'));
   const idxChecklist = headers.findIndex(h => h.includes('check'));
   const idxObs = headers.findIndex(h => h.includes('obs') || h.includes('nota'));
   const idxDataHora = headers.findIndex(h => h.includes('atualizado') || h.includes('finalizado') || h.includes('timestamp'));
-  const idxDataConcluida = headers.findIndex(h => h.includes('concluid') || h.includes('concluíd') || h.includes('dataconcluida') || h.includes('data_concluida'));
-  const idxPontuacao = headers.findIndex(h => h.includes('pontua') || h.includes('score'));
 
   return rows.map((r, index) => {
     let marketplaces = {};
@@ -1043,12 +1044,13 @@ function getTasksDataAsJson(sheetName) {
 
     const timeField = (idxDataHora !== -1 && r[idxDataHora]) ? String(r[idxDataHora]) : '';
     let completedAtVal = '';
-    if (idxDataConcluida !== -1 && r[idxDataConcluida]) {
+    if (idxDataConcluida !== -1 && r[idxDataConcluida] !== '' && String(r[idxDataConcluida]).trim() !== '0') {
       completedAtVal = formatDueDateToDdMm(r[idxDataConcluida]);
-    } else if (timeField && sheetName === SHEETS.COMPLETED_TASKS) {
+    } else if (timeField && finalStatus === 'completed') {
       completedAtVal = formatDueDateToDdMm(timeField);
     }
-    const scoreVal = (idxPontuacao !== -1 && r[idxPontuacao] !== '') ? Number(r[idxPontuacao]) : null;
+    const rawPont = idxPontuacao !== -1 ? r[idxPontuacao] : null;
+    const scoreVal = (rawPont !== null && rawPont !== '' && !isNaN(Number(rawPont))) ? Number(rawPont) : null;
     const taskId = rawId || formatToFiveDigits(index + 1);
 
     return {
