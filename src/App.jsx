@@ -345,7 +345,7 @@ export default function App() {
       const data = await SheetsApi.fetchAllData();
       if (data) {
         if (Array.isArray(data.tasks)) {
-          const sanitizedTasks = data.tasks.map(t => {
+          const sanitizedAllTasks = data.tasks.map(t => {
             let chk = t.checklist;
             let mp = t.marketplaces;
             if (typeof chk === 'string') {
@@ -364,13 +364,43 @@ export default function App() {
             };
           });
 
-          // Mescla com tarefas locais garantindo que nenhuma tarefa válida seja descartada
+          // Separa tarefas concluídas (Status === 'completed' ou 'Concluída')
+          const incomingCompleted = sanitizedAllTasks.filter(t => 
+            t.status === 'completed' || t.status === 'Concluída' || t.status === 'concluida'
+          );
+
+          // Separa tarefas ativas (Status !== 'completed')
+          const incomingActive = sanitizedAllTasks.filter(t => 
+            t.status !== 'completed' && t.status !== 'Concluída' && t.status !== 'concluida'
+          );
+
+          // Atualiza lista de concluídas (e mescla com completedTasks antigas caso existam)
+          setCompletedTasks(prevCompleted => {
+            const completedFromCompletedSheet = Array.isArray(data.completedTasks) ? data.completedTasks : [];
+            const allCompletedSources = [...incomingCompleted, ...completedFromCompletedSheet];
+            const seen = new Set();
+            const mergedCompleted = [];
+            allCompletedSources.forEach(ct => {
+              const strId = String(ct.id || '');
+              if (!strId || !seen.has(strId)) {
+                if (strId) seen.add(strId);
+                mergedCompleted.push({ ...ct, status: 'completed' });
+              }
+            });
+            try {
+              localStorage.setItem('taresk_completed_tasks', JSON.stringify(mergedCompleted));
+            } catch (e) {}
+            return mergedCompleted;
+          });
+
+          // Mescla com tarefas locais ativas garantindo que nenhuma tarefa válida seja descartada
           setTasks(prevTasks => {
             const now = Date.now();
-            const incomingIds = new Set(sanitizedTasks.map(t => String(t.id)));
+            const incomingIds = new Set(incomingActive.map(t => String(t.id)));
+            const completedIds = new Set(incomingCompleted.map(t => String(t.id)));
 
-            // Filtra incomingTasks removendo as que foram explicitamente excluídas localmente
-            const activeIncoming = sanitizedTasks.filter(inc => {
+            // Filtra incomingActive removendo as que foram explicitamente excluídas localmente
+            const activeIncoming = incomingActive.filter(inc => {
               const strId = String(inc.id || '');
               return !deletedTaskIdsRef.current.has(strId);
             });
@@ -379,12 +409,8 @@ export default function App() {
             if (isInitialTasksLoadedRef.current) {
               activeIncoming.forEach(incomingTask => {
                 const strId = String(incomingTask.id);
-                const isCompleted = incomingTask.status === 'completed' || !!incomingTask.completedAt;
                 if (!knownTaskIdsRef.current.has(strId)) {
-                  // Só notifica se NÃO for uma tarefa concluída
-                  if (!isCompleted) {
-                    NotificationService.notifyTaskAssigned(incomingTask, currentUser, data.users || users);
-                  }
+                  NotificationService.notifyTaskAssigned(incomingTask, currentUser, data.users || users);
                   knownTaskIdsRef.current.add(strId);
                 }
               });
@@ -412,12 +438,11 @@ export default function App() {
               return incomingTask;
             });
 
-            // 2. Preserva tarefas locais que ainda não constem no snapshot da planilha
-            // (Tarefas criadas localmente com id 'task_...' ou pendentes de salvamento no Sheets)
-            // IMPORTANTE: Nunca descarta tarefas locais a menos que tenham sido excluídas pelo usuário!
+            // 2. Preserva tarefas locais que ainda não constem no snapshot da planilha E que não foram concluídas
             const pendingLocalTasks = prevTasks.filter(pt => {
               const strId = String(pt.id || '');
               if (deletedTaskIdsRef.current.has(strId)) return false;
+              if (completedIds.has(strId)) return false;
               const isMissingFromIncoming = !incomingIds.has(strId);
               return isMissingFromIncoming;
             });
@@ -431,43 +456,6 @@ export default function App() {
             }
             return merged;
           });
-        }
-        if (Array.isArray(data.completedTasks)) {
-          const sanitizedCompleted = data.completedTasks.map(t => {
-            let chk = t.checklist;
-            let mp = t.marketplaces;
-            if (typeof chk === 'string') {
-              try { chk = JSON.parse(chk); } catch (e) { chk = []; }
-            }
-            if (!Array.isArray(chk) && typeof t.notes === 'string' && t.notes.startsWith('[')) {
-              try { chk = JSON.parse(t.notes); } catch (e) { }
-            }
-            if (typeof mp === 'string') {
-              try { mp = JSON.parse(mp); } catch (e) { mp = {}; }
-            }
-            return {
-              ...t,
-              status: 'completed',
-              checklist: Array.isArray(chk) ? chk : [],
-              marketplaces: (mp && typeof mp === 'object') ? mp : {}
-            };
-          });
-
-          // Set de IDs das tarefas comprovadamente concluídas na planilha
-          const completedIds = new Set(sanitizedCompleted.map(ct => String(ct.id || '').trim()).filter(Boolean));
-
-          setCompletedTasks(sanitizedCompleted);
-
-          // Remove da lista de tarefas ativas locais qualquer tarefa que já foi concluída na planilha
-          if (completedIds.size > 0) {
-            setTasks(prevTasks => {
-              const cleaned = prevTasks.filter(pt => !completedIds.has(String(pt.id || '').trim()));
-              try {
-                localStorage.setItem('taresk_tasks', JSON.stringify(cleaned));
-              } catch (e) { }
-              return cleaned;
-            });
-          }
         }
         if (Array.isArray(data.products) && data.products.length > 0) {
           const parseNum = (v) => {

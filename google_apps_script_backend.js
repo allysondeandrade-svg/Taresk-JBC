@@ -176,19 +176,19 @@ function setupSheets() {
     ensureIdColumn(platSheet, 'ID');
   }
 
-  // 4. Aba Tarefas Ativas: [ID, Tipo, SKU, AtribuidoPara, AtribuidoPor, CriadoPor, Prazo, Status, Marketplaces_JSON, Checklist_JSON, Observacoes, AtualizadoEm]
+  // 4. Aba Tarefas (Unificada): [ID, Marcador, Descrição, Usuário, Data Prevista, Data Concluída, Status, Pontuação, Marketplaces_JSON, Checklist_JSON, Observacoes, AtualizadoEm]
   let taskSheet = ss.getSheetByName(SHEETS.TASKS);
   if (!taskSheet) {
     taskSheet = ss.insertSheet(SHEETS.TASKS);
     taskSheet.appendRow([
       'ID',
-      'Tipo',
-      'SKU',
-      'AtribuidoPara',
-      'AtribuidoPor',
-      'CriadoPor',
-      'Prazo',
+      'Marcador',
+      'Descrição',
+      'Usuário',
+      'Data Prevista',
+      'Data Concluída',
       'Status',
+      'Pontuação',
       'Marketplaces_JSON',
       'Checklist_JSON',
       'Observacoes',
@@ -197,29 +197,10 @@ function setupSheets() {
     styleHeader(taskSheet);
   } else {
     ensureIdColumn(taskSheet, 'ID');
-    fixTaskSheetHeaders(taskSheet, 'AtualizadoEm');
+    fixUnifiedTaskSheetHeaders(taskSheet);
   }
 
-  // 5. Aba Tarefas Finalizadas: [ID, Marcador, Descrição, Usuário, Data Prevista, Data Concluída, Pontuação]
-  let compTaskSheet = ss.getSheetByName(SHEETS.COMPLETED_TASKS);
-  if (!compTaskSheet) {
-    compTaskSheet = ss.insertSheet(SHEETS.COMPLETED_TASKS);
-    compTaskSheet.appendRow([
-      'ID',
-      'Marcador',
-      'Descrição',
-      'Usuário',
-      'Data Prevista',
-      'Data Concluída',
-      'Pontuação'
-    ]);
-    styleHeader(compTaskSheet);
-  } else {
-    ensureIdColumn(compTaskSheet, 'ID');
-    fixCompletedTaskSheetHeaders(compTaskSheet);
-  }
-
-  // 6. Aba Configurações da Precificadora (Margens e Taxas)
+  // 5. Configurações da Precificadora (Margens e Taxas)
   let pricingSheet = ss.getSheetByName(SHEETS.PRICING);
   if (!pricingSheet) {
     pricingSheet = ss.insertSheet(SHEETS.PRICING);
@@ -410,6 +391,32 @@ function realignAndFixAnnotationRows(sheet) {
 
 function fixAnnotationSheetHeaders(sheet) {
   realignAndFixAnnotationRows(sheet);
+}
+
+function fixUnifiedTaskSheetHeaders(sheet) {
+  const lastCol = Math.max(sheet.getLastColumn(), 1);
+  const headers = sheet.getRange(1, 1, 1, lastCol).getValues()[0].map(h => String(h || '').trim());
+
+  const expected = [
+    'ID',
+    'Marcador',
+    'Descrição',
+    'Usuário',
+    'Data Prevista',
+    'Data Concluída',
+    'Status',
+    'Pontuação',
+    'Marketplaces_JSON',
+    'Checklist_JSON',
+    'Observacoes',
+    'AtualizadoEm'
+  ];
+
+  for (let c = 0; c < expected.length; c++) {
+    sheet.getRange(1, c + 1).setValue(expected[c]);
+  }
+
+  styleHeader(sheet);
 }
 
 function fixCompletedTaskSheetHeaders(sheet) {
@@ -1014,7 +1021,15 @@ function getTasksDataAsJson(sheetName) {
     const assignedByName = (idxAtribPor !== -1 && r[idxAtribPor]) ? String(r[idxAtribPor]).trim() : String(r[4] || '').trim();
     const createdById = (idxCriadoPor !== -1 && r[idxCriadoPor]) ? String(r[idxCriadoPor]).trim() : String(r[5] || '').trim();
     const dueDate = formatDueDateToDdMm(idxPrazo !== -1 ? r[idxPrazo] : r[6]);
-    const status = (idxStatus !== -1 && r[idxStatus]) ? String(r[idxStatus]).trim() : (sheetName === SHEETS.COMPLETED_TASKS ? 'completed' : 'in_progress');
+    const rawStatus = (idxStatus !== -1 && r[idxStatus]) ? String(r[idxStatus]).trim().toLowerCase() : '';
+    let status = 'in_progress';
+    if (rawStatus === 'concluída' || rawStatus === 'concluida' || rawStatus === 'completed' || sheetName === SHEETS.COMPLETED_TASKS) {
+      status = 'completed';
+    } else if (rawStatus === 'atual' || rawStatus === 'em andamento' || rawStatus === 'in_progress' || rawStatus === 'active') {
+      status = 'in_progress';
+    } else if (rawStatus) {
+      status = rawStatus;
+    }
     var notes = (idxObs !== -1 && r[idxObs]) ? String(r[idxObs]) : '';
     var recurrenceData = null;
     if (notes && notes.indexOf('__RECURRENCE__:') !== -1) {
@@ -1119,140 +1134,6 @@ function upsertTask(task) {
     finalNotes = (finalNotes ? (finalNotes + '\n') : '') + '__RECURRENCE__:' + JSON.stringify(task.recurrence);
   }
 
-  const baseData = [
-    task.type || 'product_catalog',
-    task.sku || task.productId || task.title || '',
-    task.assignedTo || '',
-    task.assignedByName || '',
-    task.createdById || '',
-    formatDueDateToDdMm(task.dueDate) || '25/10',
-    task.status || 'in_progress',
-    JSON.stringify(task.marketplaces || {}),
-    JSON.stringify(task.checklist || []),
-    finalNotes,
-    new Date().toISOString()
-  ];
-
-  const rowData = hasIdCol ? [finalId, ...baseData] : baseData;
-
-  if (rowIndex > 0) {
-    sheet.getRange(rowIndex, 1, 1, rowData.length).setValues([rowData]);
-  } else {
-    sheet.appendRow(rowData);
-  }
-
-  return { id: finalId, updated: true };
-}
-
-function upsertCompletedTask(task) {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
-  let compSheet = ss.getSheetByName(SHEETS.COMPLETED_TASKS);
-  if (!compSheet) {
-    setupSheets();
-    compSheet = ss.getSheetByName(SHEETS.COMPLETED_TASKS);
-  }
-
-  const values = compSheet.getDataRange().getValues();
-  const headers = values.length > 0 ? values[0].map(h => String(h).toLowerCase().trim()) : [];
-  const hasIdCol = headers.indexOf('id') !== -1;
-  const idxId = hasIdCol ? headers.indexOf('id') : -1;
-  const idxSku = headers.indexOf('sku') !== -1 ? headers.indexOf('sku') : (hasIdCol ? 2 : 1);
-  const idxAssignee = headers.findIndex(h => h.includes('atrib') && h.includes('para'));
-
-  let rowIndex = -1;
-  const targetId = String(task.id || '').trim();
-  const targetSku = String(task.sku || task.productId || task.title || '').trim().toLowerCase();
-  const targetAssignee = String(task.assignedTo || '').trim().toLowerCase();
-
-  // 1. Busca por ID exato
-  if (hasIdCol && targetId) {
-    for (let i = 1; i < values.length; i++) {
-      const rowId = String(values[i][idxId]).trim();
-      if (rowId && (rowId === targetId || String(rowId).toLowerCase() === targetId.toLowerCase())) {
-        rowIndex = i + 1;
-        break;
-      }
-    }
-  }
-
-  // 2. Busca por SKU/Título apenas se targetId não foi fornecido
-  if (rowIndex === -1 && !targetId && targetSku) {
-    for (let i = 1; i < values.length; i++) {
-      const rowSku = String(values[i][idxSku] || '').trim().toLowerCase();
-      const rowAssignee = idxAssignee !== -1 ? String(values[i][idxAssignee] || '').trim().toLowerCase() : '';
-      if (rowSku === targetSku && (!targetAssignee || !rowAssignee || rowAssignee === targetAssignee)) {
-        rowIndex = i + 1;
-        break;
-      }
-    }
-  }
-
-  let finalId = targetId || '';
-  if (!finalId && rowIndex > 0 && hasIdCol) {
-    finalId = String(values[rowIndex - 1][idxId] || '').trim();
-  }
-  if (!finalId) {
-    finalId = getNextFormattedId([SHEETS.TASKS, SHEETS.COMPLETED_TASKS]);
-  }
-
-  const now = new Date();
-  const completedDateFormatted = formatDueDateToDdMm(task.completedAt) || (String(now.getDate()).padStart(2, '0') + '/' + String(now.getMonth() + 1).padStart(2, '0'));
-
-  // Define Marcador: 'Produto' se for produto ou tiver SKU, senão 'Simples'
-  let marcador = 'Simples';
-  if (task.type === 'product_catalog' || task.type === 'produto' || task.productId || (task.sku && task.sku !== task.title)) {
-    marcador = 'Produto';
-  } else if (task.marcador) {
-    marcador = task.marcador;
-  }
-
-  // Descrição: SKU ou título
-  const descricao = task.sku || task.title || task.productId || '';
-  // Usuário: Nome do colaborador ou assignedTo
-  const usuario = task.assignedByName || task.assignedTo || '';
-  // Data Prevista
-  const dataPrevista = formatDueDateToDdMm(task.dueDate) || '25/10';
-  // Pontuação (calculada ou enviada)
-  const pontuacao = (task.score !== undefined && task.score !== null) ? task.score : (task.pontuacao !== undefined ? task.pontuacao : 7);
-
-  // Formato novo da planilha: [ID, Marcador, Descrição, Usuário, Data Prevista, Data Concluída, Pontuação]
-  const rowData = [
-    finalId,
-    marcador,
-    descricao,
-    usuario,
-    dataPrevista,
-    completedDateFormatted,
-    pontuacao
-  ];
-
-  if (rowIndex > 0) {
-    compSheet.getRange(rowIndex, 1, 1, rowData.length).setValues([rowData]);
-  } else {
-    compSheet.appendRow(rowData);
-  }
-
-  return { id: finalId, updated: true };
-}
-
-function moveTaskToCompleted(task) {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
-  let compSheet = ss.getSheetByName(SHEETS.COMPLETED_TASKS);
-  if (!compSheet) {
-    setupSheets();
-    compSheet = ss.getSheetByName(SHEETS.COMPLETED_TASKS);
-  }
-
-  deleteTaskRecord(SHEETS.TASKS, task);
-
-  let finalId = String(task.id || '').trim();
-  if (!finalId) {
-    finalId = getNextFormattedId([SHEETS.TASKS, SHEETS.COMPLETED_TASKS]);
-  }
-
-  const now = new Date();
-  const completedDateFormatted = formatDueDateToDdMm(task.completedAt) || (String(now.getDate()).padStart(2, '0') + '/' + String(now.getMonth() + 1).padStart(2, '0'));
-
   // Define Marcador: 'Produto' ou 'Simples'
   let marcador = 'Simples';
   if (task.type === 'product_catalog' || task.type === 'produto' || task.productId || (task.sku && task.sku !== task.title)) {
@@ -1264,26 +1145,58 @@ function moveTaskToCompleted(task) {
   const descricao = task.sku || task.title || task.productId || '';
   const usuario = task.assignedByName || task.assignedTo || '';
   const dataPrevista = formatDueDateToDdMm(task.dueDate) || '25/10';
-  const pontuacao = (task.score !== undefined && task.score !== null) ? task.score : (task.pontuacao !== undefined ? task.pontuacao : 7);
+  const dataConcluida = task.completedAt ? formatDueDateToDdMm(task.completedAt) : '';
+  const statusStr = (task.status === 'completed' || task.status === 'Concluída' || task.status === 'concluida') ? 'Concluída' : 'Atual';
+  const pontuacao = (task.score !== undefined && task.score !== null && task.score !== '') ? task.score : (task.pontuacao !== undefined ? task.pontuacao : '');
 
-  // Formato novo da planilha: [ID, Marcador, Descrição, Usuário, Data Prevista, Data Concluída, Pontuação]
+  // Formato da Aba Unificada: [ID, Marcador, Descrição, Usuário, Data Prevista, Data Concluída, Status, Pontuação, Marketplaces_JSON, Checklist_JSON, Observacoes, AtualizadoEm]
   const rowData = [
     finalId,
     marcador,
     descricao,
     usuario,
     dataPrevista,
-    completedDateFormatted,
-    pontuacao
+    dataConcluida,
+    statusStr,
+    pontuacao,
+    JSON.stringify(task.marketplaces || {}),
+    JSON.stringify(task.checklist || []),
+    finalNotes,
+    new Date().toISOString()
   ];
 
-  compSheet.appendRow(rowData);
-  return { id: finalId, movedToCompleted: true };
+  if (rowIndex > 0) {
+    sheet.getRange(rowIndex, 1, 1, rowData.length).setValues([rowData]);
+  } else {
+    sheet.appendRow(rowData);
+  }
+
+  return { id: finalId, updated: true };
+}
+
+function upsertCompletedTask(task) {
+  return upsertTask({ ...task, status: 'completed' });
+}
+
+function moveTaskToCompleted(task) {
+  const now = new Date();
+  const completedDateFormatted = formatDueDateToDdMm(task.completedAt) || (String(now.getDate()).padStart(2, '0') + '/' + String(now.getMonth() + 1).padStart(2, '0'));
+
+  return upsertTask({
+    ...task,
+    status: 'completed',
+    completedAt: completedDateFormatted,
+    score: (task.score !== undefined && task.score !== null) ? task.score : 7
+  });
 }
 
 function moveTaskToActive(task) {
-  deleteTaskRecord(SHEETS.COMPLETED_TASKS, task);
-  return upsertTask({ ...task, status: 'in_progress' });
+  return upsertTask({
+    ...task,
+    status: 'in_progress',
+    completedAt: '',
+    score: ''
+  });
 }
 
 function saveTasksBatch(tasksList) {
