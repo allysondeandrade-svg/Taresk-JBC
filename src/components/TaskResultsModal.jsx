@@ -141,6 +141,16 @@ export default function TaskResultsModal({
   users = [],
   currentUser = null
 }) {
+  const [isMobile, setIsMobile] = useState(() => window.innerWidth <= 768);
+
+  useEffect(() => {
+    const handleResize = () => {
+      setIsMobile(window.innerWidth <= 768);
+    };
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
+
   // Normalizador de busca de usuário
   const norm = (s) => String(s || '').toLowerCase().trim();
 
@@ -273,7 +283,7 @@ export default function TaskResultsModal({
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        padding: '20px'
+        padding: isMobile ? '8px' : '20px'
       }}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
@@ -282,11 +292,11 @@ export default function TaskResultsModal({
       <div
         style={{
           background: '#ffffff',
-          borderRadius: '24px',
+          borderRadius: isMobile ? '18px' : '24px',
           boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.25)',
           width: '100%',
           maxWidth: '1120px',
-          maxHeight: '90vh',
+          maxHeight: isMobile ? '96vh' : '90vh',
           display: 'flex',
           flexDirection: 'column',
           position: 'relative',
@@ -301,11 +311,11 @@ export default function TaskResultsModal({
           title="Fechar"
           style={{
             position: 'absolute',
-            top: '20px',
-            right: '20px',
+            top: isMobile ? '12px' : '20px',
+            right: isMobile ? '12px' : '20px',
             zIndex: 10,
-            width: '38px',
-            height: '38px',
+            width: isMobile ? '34px' : '38px',
+            height: isMobile ? '34px' : '38px',
             borderRadius: '50%',
             background: '#f8fafc',
             border: '1px solid #e2e8f0',
@@ -329,11 +339,11 @@ export default function TaskResultsModal({
             e.currentTarget.style.transform = 'scale(1)';
           }}
         >
-          <X size={20} strokeWidth={2.5} />
+          <X size={isMobile ? 18 : 20} strokeWidth={2.5} />
         </button>
 
         {/* Topo do Modal: Seletor de Usuários na ordem Jeremias, Johnathan, Allyson, João */}
-        <div style={{ padding: '24px 28px 16px 28px', borderBottom: '1px solid #f1f5f9' }}>
+        <div style={{ padding: isMobile ? '16px 14px 12px 14px' : '24px 28px 16px 28px', borderBottom: '1px solid #f1f5f9' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', overflowX: 'auto', paddingRight: '48px' }}>
             {sortedUsers.map(u => {
               const isSelected = norm(selectedUserId) === norm(u.id) || norm(selectedUserId) === norm(u.name);
@@ -342,9 +352,9 @@ export default function TaskResultsModal({
                   key={u.id}
                   onClick={() => setSelectedUserId(u.id)}
                   style={{
-                    padding: '8px 18px',
+                    padding: isMobile ? '6px 12px' : '8px 18px',
                     borderRadius: '9999px',
-                    fontSize: '13px',
+                    fontSize: isMobile ? '12px' : '13px',
                     fontWeight: '700',
                     border: isSelected ? '1.5px solid #7c3aed' : '1px solid #e2e8f0',
                     background: isSelected ? '#ede9fe' : '#ffffff',
@@ -353,11 +363,11 @@ export default function TaskResultsModal({
                     whiteSpace: 'nowrap',
                     display: 'inline-flex',
                     alignItems: 'center',
-                    gap: '8px',
+                    gap: '6px',
                     transition: 'all 0.15s ease'
                   }}
                 >
-                  <span style={{ fontSize: '14px' }}>👤</span>
+                  <span style={{ fontSize: '13px' }}>👤</span>
                   <span>{u.name}</span>
                 </button>
               );
@@ -365,18 +375,18 @@ export default function TaskResultsModal({
           </div>
         </div>
 
-        {/* Corpo Principal com Grid: Tabela à Esquerda + Painel do Usuário/Avatar à Direita */}
+        {/* Corpo Principal com Grid: Tabela + Painel do Usuário/Avatar (empilhado no mobile) */}
         <div
           style={{
-            display: 'grid',
-            gridTemplateColumns: 'minmax(0, 1fr) 340px',
-            gap: '24px',
-            padding: '24px 28px',
+            display: 'flex',
+            flexDirection: isMobile ? 'column-reverse' : 'row',
+            gap: isMobile ? '18px' : '24px',
+            padding: isMobile ? '14px 12px' : '24px 28px',
             overflowY: 'auto',
             flex: 1
           }}
         >
-          {/* Coluna da Esquerda: Tabela de Tarefas Concluídas */}
+          {/* Coluna de Tarefas Concluídas */}
           <div
             style={{
               background: '#ffffff',
@@ -384,18 +394,21 @@ export default function TaskResultsModal({
               border: '1px solid #e2e8f0',
               overflow: 'hidden',
               display: 'flex',
-              flexDirection: 'column'
+              flexDirection: 'column',
+              flex: 1,
+              width: '100%',
+              boxSizing: 'border-box'
             }}
           >
             {/* Cabeçalho da Tabela */}
             <div
               style={{
                 display: 'grid',
-                gridTemplateColumns: '110px 1fr 100px 110px 85px',
-                padding: '14px 20px',
+                gridTemplateColumns: isMobile ? '70px 1fr 65px 65px 45px' : '110px 1fr 100px 110px 85px',
+                padding: isMobile ? '10px 8px' : '14px 20px',
                 background: '#f8fafc',
                 borderBottom: '1px solid #e2e8f0',
-                fontSize: '12px',
+                fontSize: isMobile ? '11px' : '12px',
                 fontWeight: '800',
                 color: '#1e293b',
                 letterSpacing: '0.2px'
@@ -403,17 +416,17 @@ export default function TaskResultsModal({
             >
               <div>Marcador</div>
               <div>Tarefa</div>
-              <div style={{ textAlign: 'center' }}>Data Prevista</div>
-              <div style={{ textAlign: 'center' }}>Data Concluída</div>
-              <div style={{ textAlign: 'center' }}>Pontuação</div>
+              <div style={{ textAlign: 'center' }}>Prevista</div>
+              <div style={{ textAlign: 'center' }}>Concluída</div>
+              <div style={{ textAlign: 'center' }}>Pts</div>
             </div>
 
             {/* Linhas da Tabela */}
-            <div style={{ overflowY: 'auto', maxHeight: '480px' }}>
+            <div style={{ overflowY: 'auto', maxHeight: isMobile ? '240px' : '480px' }}>
               {userCompletedTasks.length === 0 ? (
-                <div style={{ padding: '60px 20px', textAlign: 'center', color: '#94a3b8' }}>
-                  <TrendingUp size={36} color="#cbd5e1" style={{ marginBottom: '12px' }} />
-                  <p style={{ margin: 0, fontSize: '14px', fontWeight: '600' }}>
+                <div style={{ padding: '40px 16px', textAlign: 'center', color: '#94a3b8' }}>
+                  <TrendingUp size={30} color="#cbd5e1" style={{ marginBottom: '8px' }} />
+                  <p style={{ margin: 0, fontSize: '13px', fontWeight: '600' }}>
                     Nenhuma tarefa concluída encontrada para este usuário.
                   </p>
                 </div>
@@ -431,11 +444,11 @@ export default function TaskResultsModal({
                       key={t.id || idx}
                       style={{
                         display: 'grid',
-                        gridTemplateColumns: '110px 1fr 100px 110px 85px',
-                        padding: '16px 20px',
+                        gridTemplateColumns: isMobile ? '70px 1fr 65px 65px 45px' : '110px 1fr 100px 110px 85px',
+                        padding: isMobile ? '12px 8px' : '16px 20px',
                         borderBottom: '1px solid #f1f5f9',
                         alignItems: 'center',
-                        fontSize: '13px',
+                        fontSize: isMobile ? '11px' : '13px',
                         transition: 'background 0.15s ease'
                       }}
                       onMouseEnter={(e) => e.currentTarget.style.background = '#fcfdfe'}
@@ -447,7 +460,7 @@ export default function TaskResultsModal({
                       </div>
 
                       {/* Tarefa */}
-                      <div style={{ fontWeight: '800', color: '#0f172a', paddingRight: '12px' }}>
+                      <div style={{ fontWeight: '800', color: '#0f172a', paddingRight: '8px', wordBreak: 'break-word' }}>
                         {taskDesc}
                       </div>
 
@@ -462,7 +475,7 @@ export default function TaskResultsModal({
                       </div>
 
                       {/* Pontuação */}
-                      <div style={{ textAlign: 'center', fontWeight: '900', color: '#0f172a', fontSize: '14px' }}>
+                      <div style={{ textAlign: 'center', fontWeight: '900', color: '#0f172a', fontSize: isMobile ? '13px' : '14px' }}>
                         {score}
                       </div>
                     </div>
@@ -472,19 +485,22 @@ export default function TaskResultsModal({
             </div>
           </div>
 
-          {/* Coluna da Direita: Avatar e Métricas do Usuário conforme Foto 1 */}
+          {/* Coluna Avatar e Métricas do Usuário conforme Foto 1 */}
           <div
             style={{
               display: 'flex',
               flexDirection: 'column',
               alignItems: 'center',
               justifyContent: 'flex-start',
-              padding: '10px 10px',
-              position: 'relative'
+              padding: isMobile ? '4px 8px' : '10px 10px',
+              position: 'relative',
+              width: isMobile ? '100%' : '340px',
+              flexShrink: 0,
+              boxSizing: 'border-box'
             }}
           >
-            {/* Avatar em Destaque (Sem sombra e tamanho aumentado) */}
-            <div style={{ width: '220px', height: '270px', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '12px' }}>
+            {/* Avatar em Destaque (Sem sombra e tamanho adaptável) */}
+            <div style={{ width: isMobile ? '160px' : '220px', height: isMobile ? '190px' : '270px', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '8px' }}>
               {userAvatarImage ? (
                 <img
                   src={userAvatarImage}
@@ -503,13 +519,13 @@ export default function TaskResultsModal({
               <div
                 style={{
                   display: userAvatarImage ? 'none' : 'flex',
-                  width: '160px',
-                  height: '160px',
+                  width: isMobile ? '120px' : '160px',
+                  height: isMobile ? '120px' : '160px',
                   borderRadius: '50%',
                   background: '#f1f5f9',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  fontSize: '64px'
+                  fontSize: isMobile ? '48px' : '64px'
                 }}
               >
                 👤
@@ -517,12 +533,12 @@ export default function TaskResultsModal({
             </div>
 
             {/* Informações abaixo do Avatar conforme Foto 1 */}
-            <div style={{ width: '100%', maxWidth: '280px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
+            <div style={{ width: '100%', maxWidth: '280px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
               {/* Selo de Desempenho Centralizado */}
-              <div style={{ textAlign: 'center', marginBottom: '4px' }}>
+              <div style={{ textAlign: 'center', marginBottom: '2px' }}>
                 <span
                   style={{
-                    fontSize: '26px',
+                    fontSize: isMobile ? '22px' : '26px',
                     fontWeight: '900',
                     color: badgeInfo.color === '#0f172a' ? '#16a34a' : badgeInfo.color,
                     letterSpacing: '-0.3px'
@@ -534,30 +550,30 @@ export default function TaskResultsModal({
 
               {/* Linha 1: Tarefas Concluídas (Texto à esquerda, Número gigante à direita) */}
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <span style={{ fontSize: '15px', fontWeight: '800', color: '#1e293b' }}>
+                <span style={{ fontSize: isMobile ? '14px' : '15px', fontWeight: '800', color: '#1e293b' }}>
                   Tarefas Concluídas
                 </span>
-                <span style={{ fontSize: '42px', fontWeight: '900', color: '#0f172a', lineHeight: 1 }}>
+                <span style={{ fontSize: isMobile ? '34px' : '42px', fontWeight: '900', color: '#0f172a', lineHeight: 1 }}>
                   {totalCompleted}
                 </span>
               </div>
 
               {/* Linha 2: Pontos (Texto à esquerda, Número gigante à direita) */}
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <span style={{ fontSize: '15px', fontWeight: '800', color: '#1e293b' }}>
+                <span style={{ fontSize: isMobile ? '14px' : '15px', fontWeight: '800', color: '#1e293b' }}>
                   Pontos
                 </span>
-                <span style={{ fontSize: '46px', fontWeight: '900', color: '#0f172a', lineHeight: 1 }}>
+                <span style={{ fontSize: isMobile ? '38px' : '46px', fontWeight: '900', color: '#0f172a', lineHeight: 1 }}>
                   {totalPoints}
                 </span>
               </div>
 
               {/* Linha 3: Concluídas no Prazo (Texto à esquerda, Porcentagem gigante à direita) */}
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <span style={{ fontSize: '15px', fontWeight: '800', color: '#1e293b' }}>
+                <span style={{ fontSize: isMobile ? '14px' : '15px', fontWeight: '800', color: '#1e293b' }}>
                   Concluídas no Prazo
                 </span>
-                <span style={{ fontSize: '38px', fontWeight: '900', color: '#0f172a', lineHeight: 1 }}>
+                <span style={{ fontSize: isMobile ? '32px' : '38px', fontWeight: '900', color: '#0f172a', lineHeight: 1 }}>
                   {onTimePercentage}%
                 </span>
               </div>

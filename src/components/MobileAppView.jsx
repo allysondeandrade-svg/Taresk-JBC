@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { Eye, EyeOff, Copy, Edit2, Trash2, CheckCircle2, User, Plus, RefreshCw, X, Check, Search, Package, DollarSign, Settings, Zap } from 'lucide-react';
+import { Eye, EyeOff, Copy, Edit2, Trash2, CheckCircle2, User, Plus, RefreshCw, X, Check, Search, Package, DollarSign, Settings, Zap, TrendingUp } from 'lucide-react';
 import AnnotationsView from './AnnotationsView';
 import MobileContasView from './MobileContasView';
 import FullPlanningView from './FullPlanningView';
+import TaskResultsModal from './TaskResultsModal';
 
 // Helper para formatar dd/mm
 function formatDueDateDisplay(val) {
@@ -118,6 +119,8 @@ export default function MobileAppView({
   const [activeMainTab, setActiveMainTab] = useState('tarefas');
   // Sub-abas de tarefas: 'atuais' ou 'concluidas'
   const [taskSubTab, setTaskSubTab] = useState('atuais');
+  // Modal de Resultados de Tarefas
+  const [isResultsModalOpen, setIsResultsModalOpen] = useState(false);
   // Filtro de usuário opcional
   const [selectedUserFilter, setSelectedUserFilter] = useState(() => {
     return currentUser?.id || currentUser?.name || 'all';
@@ -1261,7 +1264,7 @@ export default function MobileAppView({
           gap: '12px',
           boxSizing: 'border-box'
         }}>
-          {/* 2. SUB-ABAS: [ Atuais (X) | Concluídas ] + Botão [ + Nova Tarefa ] */}
+          {/* 2. BARRA DE CONTROLE: Botão Resultados com Ícone de Crescimento + Botão [ + Nova Tarefa ] */}
           <div style={{
             display: 'flex',
             alignItems: 'center',
@@ -1271,64 +1274,29 @@ export default function MobileAppView({
             width: '100%',
             boxSizing: 'border-box'
           }}>
-            {/* Cápsula de Atuais / Concluídas */}
-            <div style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              background: '#f8fafc',
-              border: '1px solid #e2e8f0',
-              borderRadius: '9999px',
-              padding: '2px',
-              gap: '2px'
-            }}>
-              <button
-                onClick={() => setTaskSubTab('atuais')}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '5px',
-                  padding: '6px 12px',
-                  borderRadius: '9999px',
-                  border: 'none',
-                  background: taskSubTab === 'atuais' ? '#ffffff' : 'transparent',
-                  color: taskSubTab === 'atuais' ? '#6b21a8' : '#64748b',
-                  fontWeight: '700',
-                  fontSize: '13px',
-                  boxShadow: taskSubTab === 'atuais' ? '0 1px 3px rgba(0,0,0,0.08)' : 'none',
-                  cursor: 'pointer'
-                }}
-              >
-                <span>Atuais</span>
-                <span style={{
-                  background: taskSubTab === 'atuais' ? '#6b21a8' : '#cbd5e1',
-                  color: '#ffffff',
-                  fontSize: '10px',
-                  fontWeight: '800',
-                  borderRadius: '9999px',
-                  padding: '1px 6px',
-                  lineHeight: '1.2'
-                }}>
-                  {tasks.length}
-                </span>
-              </button>
-
-              <button
-                onClick={() => setTaskSubTab('concluidas')}
-                style={{
-                  padding: '6px 12px',
-                  borderRadius: '9999px',
-                  border: 'none',
-                  background: taskSubTab === 'concluidas' ? '#ffffff' : 'transparent',
-                  color: taskSubTab === 'concluidas' ? '#6b21a8' : '#64748b',
-                  fontWeight: '700',
-                  fontSize: '13px',
-                  boxShadow: taskSubTab === 'concluidas' ? '0 1px 3px rgba(0,0,0,0.08)' : 'none',
-                  cursor: 'pointer'
-                }}
-              >
-                Concluídas
-              </button>
-            </div>
+            {/* Botão Resultados com Ícone de Crescimento */}
+            <button
+              type="button"
+              onClick={() => setIsResultsModalOpen(true)}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px',
+                padding: '7px 14px',
+                borderRadius: '10px',
+                border: '1.5px solid #cbd5e1',
+                background: '#ffffff',
+                fontSize: '12px',
+                fontWeight: '800',
+                color: '#0f172a',
+                cursor: 'pointer',
+                boxShadow: '0 1px 2px rgba(0,0,0,0.02)',
+                transition: 'all 0.15s ease'
+              }}
+            >
+              <TrendingUp size={15} strokeWidth={2.5} color="#7c3aed" />
+              <span>Resultados</span>
+            </button>
 
             {/* Botão Roxo: + Nova Tarefa */}
             <button
@@ -2605,6 +2573,15 @@ export default function MobileAppView({
           </svg>
         </button>
       )}
+
+      {/* Modal de Resultados de Tarefas para Mobile */}
+      <TaskResultsModal
+        isOpen={isResultsModalOpen}
+        onClose={() => setIsResultsModalOpen(false)}
+        completedTasks={completedTasks}
+        users={users}
+        currentUser={currentUser}
+      />
     </div>
   );
 }
