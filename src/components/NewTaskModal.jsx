@@ -497,155 +497,159 @@ export default function NewTaskModal({
             </div>
           )}
 
-          {/* 3 & 4: Campo "Descrição" com a mesma fonte e cor de "Atribuir Para", e balão de uma linha */}
-          <div>
-            <label style={{
-              fontSize: '13px',
-              fontWeight: '700',
-              color: '#334155',
-              display: 'block',
-              marginBottom: '6px'
-            }}>
-              Descrição
-            </label>
-            <input
-              type="text"
-              placeholder=""
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              required
-              style={{
-                width: '100%',
-                height: '42px',
-                padding: '10px 14px',
-                borderRadius: '12px',
-                border: '1.5px solid #cbd5e1',
-                fontSize: '14px',
-                color: '#1e293b',
-                boxSizing: 'border-box',
-                outline: 'none',
-                background: '#ffffff',
-                transition: 'border-color 0.15s ease'
-              }}
-              onFocus={(e) => { e.currentTarget.style.borderColor = '#7c3aed'; }}
-              onBlur={(e) => { e.currentTarget.style.borderColor = '#cbd5e1'; }}
-            />
-          </div>
-
-          {/* Bloco de Subtarefas igual ao print */}
-          <div style={{
-            background: '#ffffff',
-            border: '1.5px dashed #cbd5e1',
-            borderRadius: '14px',
-            padding: '14px',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '10px',
-            boxSizing: 'border-box'
-          }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-              <CheckSquare size={16} color="#5925dc" />
-              <span style={{ fontSize: '14px', fontWeight: '800', color: '#5925dc' }}>
-                Subtarefas
-              </span>
-            </div>
-
-            {/* Lista de Subtarefas adicionadas */}
-            {subtasks.length > 0 && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', maxHeight: '160px', overflowY: 'auto' }}>
-                {subtasks.map((st, idx) => (
-                  <div
-                    key={idx}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      background: '#f8fafc',
-                      padding: '6px 10px',
-                      borderRadius: '8px',
-                      border: '1px solid #e2e8f0',
-                      gap: '8px'
-                    }}
-                  >
-                    <span style={{ fontSize: '13px', color: '#1e293b', flex: 1, wordBreak: 'break-word' }}>
-                      {st}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveSubtask(idx)}
-                      style={{
-                        background: 'transparent',
-                        border: 'none',
-                        color: '#ef4444',
-                        cursor: 'pointer',
-                        padding: '2px'
-                      }}
-                    >
-                      <Trash2 size={13} />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {/* Input para adicionar subtarefa + botão roxo "+ Adicionar" */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          {/* 3 & 4: Campo "Descrição" (apenas para Simples e Recorrente) */}
+          {taskType !== 'product_catalog' && (
+            <div>
+              <label style={{
+                fontSize: '13px',
+                fontWeight: '700',
+                color: '#334155',
+                display: 'block',
+                marginBottom: '6px'
+              }}>
+                Descrição
+              </label>
               <input
                 type="text"
-                placeholder="Adicionar subtarefa..."
-                value={newSubtaskInput}
-                onChange={(e) => setNewSubtaskInput(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault();
+                placeholder=""
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                required
+                style={{
+                  width: '100%',
+                  height: '42px',
+                  padding: '10px 14px',
+                  borderRadius: '12px',
+                  border: '1.5px solid #cbd5e1',
+                  fontSize: '14px',
+                  color: '#1e293b',
+                  boxSizing: 'border-box',
+                  outline: 'none',
+                  background: '#ffffff',
+                  transition: 'border-color 0.15s ease'
+                }}
+                onFocus={(e) => { e.currentTarget.style.borderColor = '#7c3aed'; }}
+                onBlur={(e) => { e.currentTarget.style.borderColor = '#cbd5e1'; }}
+              />
+            </div>
+          )}
+
+          {/* Bloco de Subtarefas (apenas para Simples e Recorrente) */}
+          {taskType !== 'product_catalog' && (
+            <div style={{
+              background: '#ffffff',
+              border: '1.5px dashed #cbd5e1',
+              borderRadius: '14px',
+              padding: '14px',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '10px',
+              boxSizing: 'border-box'
+            }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <CheckSquare size={16} color="#5925dc" />
+                <span style={{ fontSize: '14px', fontWeight: '800', color: '#5925dc' }}>
+                  Subtarefas
+                </span>
+              </div>
+
+              {/* Lista de Subtarefas adicionadas */}
+              {subtasks.length > 0 && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', maxHeight: '160px', overflowY: 'auto' }}>
+                  {subtasks.map((st, idx) => (
+                    <div
+                      key={idx}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        background: '#f8fafc',
+                        padding: '6px 10px',
+                        borderRadius: '8px',
+                        border: '1px solid #e2e8f0',
+                        gap: '8px'
+                      }}
+                    >
+                      <span style={{ fontSize: '13px', color: '#1e293b', flex: 1, wordBreak: 'break-word' }}>
+                        {st}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveSubtask(idx)}
+                        style={{
+                          background: 'transparent',
+                          border: 'none',
+                          color: '#ef4444',
+                          cursor: 'pointer',
+                          padding: '2px'
+                        }}
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {/* Input para adicionar subtarefa + botão roxo "+ Adicionar" */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <input
+                  type="text"
+                  placeholder="Adicionar subtarefa..."
+                  value={newSubtaskInput}
+                  onChange={(e) => setNewSubtaskInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      if (newSubtaskInput.trim()) {
+                        handleAddSubtaskFromText(newSubtaskInput);
+                        setNewSubtaskInput('');
+                      }
+                    }
+                  }}
+                  style={{
+                    flex: 1,
+                    height: '38px',
+                    padding: '8px 12px',
+                    borderRadius: '10px',
+                    border: '1.5px solid #cbd5e1',
+                    fontSize: '13px',
+                    color: '#1e293b',
+                    boxSizing: 'border-box',
+                    outline: 'none',
+                    background: '#ffffff'
+                  }}
+                />
+                <button
+                  type="button"
+                  onClick={() => {
                     if (newSubtaskInput.trim()) {
                       handleAddSubtaskFromText(newSubtaskInput);
                       setNewSubtaskInput('');
                     }
-                  }
-                }}
-                style={{
-                  flex: 1,
-                  height: '38px',
-                  padding: '8px 12px',
-                  borderRadius: '10px',
-                  border: '1.5px solid #cbd5e1',
-                  fontSize: '13px',
-                  color: '#1e293b',
-                  boxSizing: 'border-box',
-                  outline: 'none',
-                  background: '#ffffff'
-                }}
-              />
-              <button
-                type="button"
-                onClick={() => {
-                  if (newSubtaskInput.trim()) {
-                    handleAddSubtaskFromText(newSubtaskInput);
-                    setNewSubtaskInput('');
-                  }
-                }}
-                style={{
-                  height: '38px',
-                  padding: '0 16px',
-                  borderRadius: '10px',
-                  background: '#5925dc',
-                  color: '#ffffff',
-                  fontSize: '13px',
-                  fontWeight: '700',
-                  border: 'none',
-                  cursor: 'pointer',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  whiteSpace: 'nowrap',
-                  boxShadow: '0 2px 6px rgba(89, 37, 220, 0.25)'
-                }}
-              >
-                + Adicionar
-              </button>
+                  }}
+                  style={{
+                    height: '38px',
+                    padding: '0 16px',
+                    borderRadius: '10px',
+                    background: '#5925dc',
+                    color: '#ffffff',
+                    fontSize: '13px',
+                    fontWeight: '700',
+                    border: 'none',
+                    cursor: 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    whiteSpace: 'nowrap',
+                    boxShadow: '0 2px 6px rgba(89, 37, 220, 0.25)'
+                  }}
+                >
+                  + Adicionar
+                </button>
+              </div>
             </div>
-          </div>
+          )}
 
           {/* 5: Linha com "Atribuir Para" e "Data de Conclusão" (sem dd/mm) */}
           <div style={{
@@ -788,35 +792,37 @@ export default function NewTaskModal({
             </div>
           </div>
 
-          {/* Observações / Instruções Especiais */}
-          <div>
-            <label style={{
-              fontSize: '13px',
-              fontWeight: '700',
-              color: '#334155',
-              display: 'block',
-              marginBottom: '6px'
-            }}>
-              Observações / Instruções Especiais
-            </label>
-            <textarea
-              rows={3}
-              placeholder="Instruções para a equipe de catálogo ou mídia..."
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              style={{
-                width: '100%',
-                padding: '10px 14px',
-                borderRadius: '12px',
-                border: '1.5px solid #cbd5e1',
+          {/* Observações / Instruções Especiais (apenas para Simples e Recorrente) */}
+          {taskType !== 'product_catalog' && (
+            <div>
+              <label style={{
                 fontSize: '13px',
-                color: '#1e293b',
-                boxSizing: 'border-box',
-                outline: 'none',
-                resize: 'vertical'
-              }}
-            />
-          </div>
+                fontWeight: '700',
+                color: '#334155',
+                display: 'block',
+                marginBottom: '6px'
+              }}>
+                Observações / Instruções Especiais
+              </label>
+              <textarea
+                rows={3}
+                placeholder="Instruções para a equipe de catálogo ou mídia..."
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                style={{
+                  width: '100%',
+                  padding: '10px 14px',
+                  borderRadius: '12px',
+                  border: '1.5px solid #cbd5e1',
+                  fontSize: '13px',
+                  color: '#1e293b',
+                  boxSizing: 'border-box',
+                  outline: 'none',
+                  resize: 'vertical'
+                }}
+              />
+            </div>
+          )}
 
           {/* Botões Cancelar e Criar Tarefa */}
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '12px', marginTop: '6px' }}>
