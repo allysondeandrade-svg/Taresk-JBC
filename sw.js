@@ -1,4 +1,4 @@
-const CACHE_NAME = 'taresk-cache-v2';
+const CACHE_NAME = 'taresk-cache-v4';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
