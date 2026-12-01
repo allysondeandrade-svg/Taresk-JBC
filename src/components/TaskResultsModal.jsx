@@ -41,9 +41,7 @@ function formatDisplayDate(dateVal) {
 }
 
 /**
- * Calcula a pontuação da tarefa conforme a nova regra:
- * Se concluída antes de 12h: 10 pontos (bônus super antecipado)
- * Comparação de dias (Data Concluída vs Data Prevista):
+ * Calcula a pontuação da tarefa estritamente pela comparação de dias (Data Concluída vs Data Prevista):
  * - Mais de 2 dias antes: 7 pontos
  * - 2 dias antes: 7 pontos
  * - Dia anterior (1 dia antes): 6 pontos
@@ -64,20 +62,6 @@ export function calculateTaskScore(task) {
   const completedDateObj = parseDateStringToDate(task.completedAt || task.updatedAt || task.finalizadoEm);
   const dueDateObj = parseDateStringToDate(task.dueDate);
 
-  // Se tem timestamp de conclusão ou objeto de data com hora
-  let finishedHour = null;
-  if (task.finishedTimestamp) {
-    finishedHour = new Date(task.finishedTimestamp).getHours();
-  } else if (task.updatedAt || task.finalizadoEm) {
-    const t = new Date(task.updatedAt || task.finalizadoEm);
-    if (!isNaN(t.getTime())) finishedHour = t.getHours();
-  }
-
-  // Se concluiu antes de 12h: 10 pontos
-  if (finishedHour !== null && finishedHour < 12) {
-    return 10;
-  }
-
   // Se não tiver datas válidas para comparar, pontuação padrão de 5 (dia previsto)
   if (!completedDateObj || !dueDateObj) {
     return 5;
@@ -88,7 +72,9 @@ export function calculateTaskScore(task) {
   const dueDay = new Date(dueDateObj.getFullYear(), dueDateObj.getMonth(), dueDateObj.getDate());
 
   const diffMs = compDay.getTime() - dueDay.getTime();
-  const diffDays = Math.round(diffMs / (1000 * 60 * 60 * 24));
+  let diffDays = Math.round(diffMs / (1000 * 60 * 60 * 24));
+  if (diffDays < -180) diffDays += 365;
+  else if (diffDays > 180) diffDays -= 365;
   // diffDays:
   // <= -2 : 2 ou mais dias antes -> 7 pontos
   // == -1 : 1 dia antes (dia anterior) -> 6 pontos
