@@ -698,16 +698,17 @@ function PricingCard({
                       width: '32px',
                       height: '32px',
                       borderRadius: '8px',
-                      border: mlListingType === 'classico' ? '2px solid #15803d' : '1.5px solid #86efac',
-                      background: mlListingType === 'classico' ? '#16a34a' : '#22c55e',
-                      color: '#ffffff',
+                      border: mlListingType === 'classico' ? '2px solid #15803d' : '1.5px solid #bbf7d0',
+                      background: mlListingType === 'classico' ? '#16a34a' : '#dcfce7',
+                      color: mlListingType === 'classico' ? '#ffffff' : '#15803d',
+                      opacity: mlListingType === 'classico' ? 1 : 0.38,
                       fontWeight: '900',
                       fontSize: '14px',
                       cursor: 'pointer',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
-                      boxShadow: mlListingType === 'classico' ? '0 2px 6px rgba(22, 163, 74, 0.4)' : 'none',
+                      boxShadow: mlListingType === 'classico' ? '0 2px 8px rgba(22, 163, 74, 0.45)' : 'none',
                       transition: 'all 0.15s ease'
                     }}
                   >
@@ -723,16 +724,17 @@ function PricingCard({
                       width: '32px',
                       height: '32px',
                       borderRadius: '8px',
-                      border: mlListingType === 'premium' ? '2px solid #0284c7' : '1.5px solid #38bdf8',
-                      background: mlListingType === 'premium' ? '#0284c7' : '#0ea5e9',
-                      color: '#ffffff',
+                      border: mlListingType === 'premium' ? '2px solid #0369a1' : '1.5px solid #bae6fd',
+                      background: mlListingType === 'premium' ? '#0284c7' : '#e0f2fe',
+                      color: mlListingType === 'premium' ? '#ffffff' : '#0369a1',
+                      opacity: mlListingType === 'premium' ? 1 : 0.38,
                       fontWeight: '900',
                       fontSize: '14px',
                       cursor: 'pointer',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
-                      boxShadow: mlListingType === 'premium' ? '0 2px 6px rgba(2, 132, 199, 0.4)' : 'none',
+                      boxShadow: mlListingType === 'premium' ? '0 2px 8px rgba(2, 132, 199, 0.45)' : 'none',
                       transition: 'all 0.15s ease'
                     }}
                   >
