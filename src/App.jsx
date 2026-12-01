@@ -778,7 +778,12 @@ export default function App() {
     localTaskUpdatesRef.current[taskId] = Date.now();
     setTasks(prev => prev.map(t => {
       if (t.id === taskId) {
-        const updated = { ...t, assignedTo: newAssigneeId };
+        const targetUser = users.find(u => String(u.id) === String(newAssigneeId) || String(u.name) === String(newAssigneeId));
+        const updated = {
+          ...t,
+          assignedTo: newAssigneeId,
+          assignedByName: targetUser?.name || t.assignedByName || 'Colaborador'
+        };
         NotificationService.notifyTaskAssigned(updated, currentUser, users);
         SheetsApi.syncTask(updated);
         return updated;
@@ -796,7 +801,15 @@ export default function App() {
     setTasks(prev => prev.map(t => {
       if (String(t.id) === strId || t.id === id) {
         const isReassigned = updatedFields.assignedTo && updatedFields.assignedTo !== t.assignedTo;
-        const updated = { ...t, ...updatedFields };
+        const targetAssigneeId = updatedFields.assignedTo || t.assignedTo;
+        const targetUser = users.find(u => String(u.id) === String(targetAssigneeId) || String(u.name) === String(targetAssigneeId));
+        const resolvedAssignedByName = updatedFields.assignedByName || (targetUser ? targetUser.name : (t.assignedByName || 'Colaborador'));
+        
+        const updated = {
+          ...t,
+          ...updatedFields,
+          assignedByName: resolvedAssignedByName
+        };
         if (isReassigned) {
           NotificationService.notifyTaskAssigned(updated, currentUser, users);
         }
