@@ -209,12 +209,16 @@ export default function TasksView({
 
     const resolvedEditUser = getAssignee(editForm.assignedTo);
     const resolvedUserName = resolvedEditUser?.name || '';
+    const isSimpleTask = isTaskSimple(editingTask);
 
     const payload = {
       ...editingTask,
       ...editForm,
+      type: isSimpleTask ? 'simple' : (editingTask.type || 'product_catalog'),
+      marcador: isSimpleTask ? 'Simples' : (editingTask.marcador || (editingTask.type === 'recurrent' ? 'Recorrente' : 'Produto')),
       title: newTitle,
-      sku: editingTask.sku ? newTitle : (editingTask.productId || newTitle),
+      productId: isSimpleTask ? null : (editingTask.productId || newTitle),
+      sku: isSimpleTask ? '' : (editingTask.sku ? newTitle : (editingTask.productId || newTitle)),
       dueDate: formatDueDateDisplay(editForm.dueDate),
       assignedTo: resolvedEditUser?.id || editForm.assignedTo,
       assignedByName: resolvedUserName || (editingTask.assignedByName && !/^(mon|tue|wed|thu|fri|sat|sun)\b/i.test(String(editingTask.assignedByName)) ? editingTask.assignedByName : 'Colaborador'),
@@ -1066,10 +1070,10 @@ export default function TasksView({
                         <div
                           onClick={() => {
                             const allDone = task.checklist.every(c => c.completed);
-                            task.checklist.forEach(c => {
-                              if (allDone && c.completed) onToggleChecklistItem(task.id, c.id);
-                              else if (!allDone && !c.completed) onToggleChecklistItem(task.id, c.id);
-                            });
+                            const nextChecklist = task.checklist.map(c => ({ ...c, completed: !allDone }));
+                            if (onUpdateTask) {
+                              onUpdateTask(task.id, { checklist: nextChecklist });
+                            }
                           }}
                           style={{
                             width: '22px',

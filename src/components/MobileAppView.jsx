@@ -1628,12 +1628,12 @@ export default function MobileAppView({
                           >
                             <div
                               onClick={() => {
-                                // Se clicar no checkbox do principal, alterna todas ou marca/desmarca
+                                // Alterna todas as subtarefas em um único envio para evitar requisições simultâneas
                                 const allDone = task.checklist.every(c => c.completed);
-                                task.checklist.forEach(c => {
-                                  if (allDone && c.completed) onToggleChecklistItem(task.id, c.id);
-                                  else if (!allDone && !c.completed) onToggleChecklistItem(task.id, c.id);
-                                });
+                                const nextChecklist = task.checklist.map(c => ({ ...c, completed: !allDone }));
+                                if (onUpdateTask) {
+                                  onUpdateTask(task.id, { checklist: nextChecklist });
+                                }
                               }}
                               style={{
                                 width: '22px',
@@ -2490,9 +2490,13 @@ export default function MobileAppView({
                       updatedChecklist = [{ id: `chk_${Date.now()}_0`, label: newTitle, completed: false }];
                     }
 
+                    const isSimpleEdit = isTaskSimple(editingTask);
                     const updatePayload = {
+                      type: isSimpleEdit ? 'simple' : (editingTask.type || 'product_catalog'),
+                      marcador: isSimpleEdit ? 'Simples' : (editingTask.marcador || (editingTask.type === 'recurrent' ? 'Recorrente' : 'Produto')),
                       title: newTitle,
-                      sku: editingTask.sku ? newTitle : (editingTask.productId || newTitle),
+                      productId: isSimpleEdit ? null : (editingTask.productId || newTitle),
+                      sku: isSimpleEdit ? '' : (editingTask.sku ? newTitle : (editingTask.productId || newTitle)),
                       dueDate: editDueDate,
                       checklist: updatedChecklist
                     };

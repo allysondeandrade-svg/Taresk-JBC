@@ -67,11 +67,54 @@ export function resolveSafeTaskUser(task, usersListOverride = null) {
   const safeAssignedTo = isDateLikeUserValue(task.assignedTo) ? resolvedName : (task.assignedTo || resolvedName);
   const safeAssignedByName = resolvedName || (isDateLikeUserValue(task.assignedByName) ? '' : (task.assignedByName || ''));
 
+  // Normalização estrita de Tipo / Marcador / ProductId:
+  // Tarefa Simples NUNCA pode virar Produto só porque a planilha preencheu productId ou sku
+  const rawType = String(task.type || '').trim().toLowerCase();
+  const rawMarcador = String(task.marcador || '').trim().toLowerCase();
+  let normalizedType = task.type || '';
+  let normalizedMarcador = task.marcador || '';
+  let normalizedProductId = task.productId;
+  let normalizedSku = task.sku;
+
+  if (rawMarcador === 'simples' || rawType === 'simple' || rawType === 'simples' || rawType === 'special' || rawType === 'especial') {
+    normalizedType = rawType === 'special' || rawType === 'especial' ? 'special' : 'simple';
+    normalizedMarcador = 'Simples';
+    normalizedProductId = null;
+    normalizedSku = '';
+  } else if (rawMarcador === 'recorrente' || rawType === 'recurrent' || rawType === 'recorrente') {
+    normalizedType = 'recurrent';
+    normalizedMarcador = 'Recorrente';
+  } else if (rawMarcador === 'produto' || rawType === 'product_catalog' || rawType === 'produto' || rawType === 'cadastro') {
+    normalizedType = 'product_catalog';
+    normalizedMarcador = 'Produto';
+  }
+
   return {
     ...task,
+    type: normalizedType || task.type,
+    marcador: normalizedMarcador || task.marcador,
+    productId: normalizedProductId,
+    sku: normalizedSku,
     assignedTo: safeAssignedTo,
     assignedByName: safeAssignedByName || safeAssignedTo || ''
   };
+}
+
+// Fila FIFO por ID de tarefa para impedir que requisições simultâneas (ex: marcar checkbox + finalizar tarefa)
+// cheguem fora de ordem no Google Apps Script e sobrescrevam 'Concluída' de volta para 'Atual'
+const taskRequestQueues = new Map();
+
+function enqueueTaskRequest(taskKey, taskFn) {
+  const key = String(taskKey || '__global_task__');
+  const prev = taskRequestQueues.get(key) || Promise.resolve();
+  const next = prev.catch(() => {}).then(() => taskFn());
+  taskRequestQueues.set(key, next);
+  next.finally(() => {
+    if (taskRequestQueues.get(key) === next) {
+      taskRequestQueues.delete(key);
+    }
+  });
+  return next;
 }
 
 export const SheetsApi = {
@@ -102,7 +145,7 @@ export const SheetsApi = {
   },
 
   /**
-   * Sincroniza uma tarefa criada/editada diretamente na planilha
+   * Sincroniza uma tarefa criada/editada diretamente na planilha (enfileirado em ordem FIFO por ID)
    */
   async syncTask(task) {
     const url = this.getUrl();
@@ -110,20 +153,22 @@ export const SheetsApi = {
 
     const cleanTask = resolveSafeTaskUser(task);
 
-    try {
-      await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'text/plain' }, // text/plain evita bloqueio de preflight CORS no Apps Script
-        body: JSON.stringify({
-          action: 'saveTask',
-          data: cleanTask
-        })
-      });
-      return true;
-    } catch (err) {
-      console.error('Erro ao sincronizar tarefa com Sheets:', err);
-      return false;
-    }
+    return enqueueTaskRequest(cleanTask?.id, async () => {
+      try {
+        await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain' },
+          body: JSON.stringify({
+            action: 'saveTask',
+            data: cleanTask
+          })
+        });
+        return true;
+      } catch (err) {
+        console.error('Erro ao sincronizar tarefa com Sheets:', err);
+        return false;
+      }
+    });
   },
 
   /**
@@ -150,7 +195,7 @@ export const SheetsApi = {
   },
 
   /**
-   * Exclui uma tarefa ativa
+   * Exclui uma tarefa ativa (enfileirado em ordem FIFO por ID)
    */
   async deleteTask(taskOrId) {
     const url = this.getUrl();
@@ -167,24 +212,26 @@ export const SheetsApi = {
         }
       : { id: taskOrId, sku: taskOrId, title: taskOrId };
 
-    try {
-      await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'text/plain' },
-        body: JSON.stringify({
-          action: 'deleteTask',
-          data: payloadData
-        })
-      });
-      return true;
-    } catch (err) {
-      console.error('Erro ao excluir tarefa no Sheets:', err);
-      return false;
-    }
+    return enqueueTaskRequest(payloadData?.id, async () => {
+      try {
+        await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain' },
+          body: JSON.stringify({
+            action: 'deleteTask',
+            data: payloadData
+          })
+        });
+        return true;
+      } catch (err) {
+        console.error('Erro ao excluir tarefa no Sheets:', err);
+        return false;
+      }
+    });
   },
 
   /**
-   * Finaliza uma tarefa (move para aba Tarefas_Finalizadas)
+   * Finaliza uma tarefa (enfileirado em ordem FIFO por ID para nunca perder corrida com saveTask)
    */
   async finishTask(task) {
     const url = this.getUrl();
@@ -192,24 +239,26 @@ export const SheetsApi = {
 
     const cleanTask = resolveSafeTaskUser(task);
 
-    try {
-      await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'text/plain' },
-        body: JSON.stringify({
-          action: 'finishTask',
-          data: cleanTask
-        })
-      });
-      return true;
-    } catch (err) {
-      console.error('Erro ao finalizar tarefa no Sheets:', err);
-      return false;
-    }
+    return enqueueTaskRequest(cleanTask?.id, async () => {
+      try {
+        await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain' },
+          body: JSON.stringify({
+            action: 'finishTask',
+            data: cleanTask
+          })
+        });
+        return true;
+      } catch (err) {
+        console.error('Erro ao finalizar tarefa no Sheets:', err);
+        return false;
+      }
+    });
   },
 
   /**
-   * Reativa uma tarefa finalizada
+   * Reativa uma tarefa finalizada (enfileirado em ordem FIFO por ID)
    */
   async unfinishTask(task) {
     const url = this.getUrl();
@@ -217,24 +266,26 @@ export const SheetsApi = {
 
     const cleanTask = resolveSafeTaskUser(task);
 
-    try {
-      await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'text/plain' },
-        body: JSON.stringify({
-          action: 'unfinishTask',
-          data: cleanTask
-        })
-      });
-      return true;
-    } catch (err) {
-      console.error('Erro ao reativar tarefa no Sheets:', err);
-      return false;
-    }
+    return enqueueTaskRequest(cleanTask?.id, async () => {
+      try {
+        await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain' },
+          body: JSON.stringify({
+            action: 'unfinishTask',
+            data: cleanTask
+          })
+        });
+        return true;
+      } catch (err) {
+        console.error('Erro ao reativar tarefa no Sheets:', err);
+        return false;
+      }
+    });
   },
 
   /**
-   * Sincroniza / atualiza tarefa finalizada
+   * Sincroniza / atualiza tarefa finalizada (enfileirado em ordem FIFO por ID)
    */
   async syncCompletedTask(task) {
     const url = this.getUrl();
@@ -242,20 +293,22 @@ export const SheetsApi = {
 
     const cleanTask = resolveSafeTaskUser(task);
 
-    try {
-      await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'text/plain' },
-        body: JSON.stringify({
-          action: 'saveCompletedTask',
-          data: cleanTask
-        })
-      });
-      return true;
-    } catch (err) {
-      console.error('Erro ao atualizar tarefa finalizada no Sheets:', err);
-      return false;
-    }
+    return enqueueTaskRequest(cleanTask?.id, async () => {
+      try {
+        await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain' },
+          body: JSON.stringify({
+            action: 'saveCompletedTask',
+            data: cleanTask
+          })
+        });
+        return true;
+      } catch (err) {
+        console.error('Erro ao atualizar tarefa finalizada no Sheets:', err);
+        return false;
+      }
+    });
   },
 
   /**

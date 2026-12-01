@@ -703,7 +703,11 @@ function doGet(e) {
  * Endpoint POST: Permite Criar, Atualizar ou Excluir dados pelo App
  */
 function doPost(e) {
+  const lock = LockService.getScriptLock();
+  let lockAcquired = false;
   try {
+    // Evita concorrência entre requisições simultâneas (ex: marcar checkbox + finalizar tarefa)
+    lockAcquired = lock.tryLock(15000);
     const payload = JSON.parse(e.postData.contents);
     const action = payload.action;
     const data = payload.data;
@@ -766,7 +770,10 @@ function doPost(e) {
         break;
 
       case 'deleteCompletedTask':
-        result = deleteTaskRecord(SHEETS.COMPLETED_TASKS, data);
+        result = deleteTaskRecord(SHEETS.TASKS, data);
+        if (!result || !result.deleted) {
+          result = deleteTaskRecord(SHEETS.COMPLETED_TASKS, data);
+        }
         break;
 
       case 'saveChecklistTemplate':
@@ -824,6 +831,10 @@ function doPost(e) {
     return createJsonResponse({ status: 'success', result: result });
   } catch (err) {
     return createJsonResponse({ status: 'error', message: err.toString() });
+  } finally {
+    if (lockAcquired) {
+      try { lock.releaseLock(); } catch (eLock) { }
+    }
   }
 }
 
@@ -1153,11 +1164,15 @@ function getTasksDataAsJson(sheetName) {
     const scoreVal = (rawPont !== null && rawPont !== '' && !isNaN(Number(rawPont))) ? Number(rawPont) : null;
     const taskId = rawId || formatToFiveDigits(index + 1);
 
+    const marcadorLabel = (type === 'simple') ? 'Simples' : (type === 'recurrent' ? 'Recorrente' : (type === 'special' ? 'Simples' : 'Produto'));
+    const isProductType = (type === 'product_catalog');
+
     acc.push({
       id: taskId,
       type: type,
-      productId: sku,
-      sku: sku,
+      marcador: marcadorLabel,
+      productId: isProductType ? sku : null,
+      sku: isProductType ? sku : '',
       title: title || sku || ('Tarefa ' + (index + 1)),
       assignedTo: assignedTo,
       assignedByName: assignedByName,
@@ -1237,15 +1252,29 @@ function upsertTask(task) {
     finalNotes = (finalNotes ? (finalNotes + '\n') : '') + '__RECURRENCE__:' + JSON.stringify(task.recurrence);
   }
 
-  // Define Marcador: 'Produto' ou 'Simples'
-  let marcador = 'Simples';
-  if (task.marcador) {
-    marcador = task.marcador;
-  } else if (task.type === 'product_catalog' || task.type === 'produto' || task.productId || (task.sku && task.sku !== task.title)) {
+  // Define Marcador de forma estrita: NUNCA converte tarefa Simples em Produto por causa de productId/sku
+  const rawTypeStr = String(task.type || '').trim().toLowerCase();
+  const rawMarcadorStr = String(task.marcador || '').trim().toLowerCase();
+  let marcador = '';
+  if (rawMarcadorStr === 'simples' || rawTypeStr === 'simple' || rawTypeStr === 'simples' || rawTypeStr === 'special' || rawTypeStr === 'especial') {
+    marcador = 'Simples';
+  } else if (rawMarcadorStr === 'recorrente' || rawTypeStr === 'recurrent' || rawTypeStr === 'recorrente') {
+    marcador = 'Recorrente';
+  } else if (rawMarcadorStr === 'produto' || rawTypeStr === 'product_catalog' || rawTypeStr === 'produto' || rawTypeStr === 'cadastro') {
     marcador = 'Produto';
+  } else if (rowIndex > 0) {
+    // Se estiver atualizando linha existente e o payload não especificar tipo/marcador, preserva o marcador original da planilha
+    const existingMarcador = String(values[rowIndex - 1][1] || '').trim();
+    marcador = existingMarcador || 'Simples';
+  } else if (task.productId && String(task.productId) !== 'null') {
+    marcador = 'Produto';
+  } else {
+    marcador = 'Simples';
   }
 
-  const descricao = task.sku || task.title || task.productId || '';
+  const descricao = (marcador === 'Simples')
+    ? (task.title || task.descricao || task.sku || '')
+    : (task.sku || task.title || task.productId || '');
   
   // Resolução inteligente e segura do nome do Usuário (prioriza assignedTo -> assignedByName -> valor válido existente na linha)
   // Garante que NUNCA seja gravada uma data (ex: 'Mon Nov 30 2026', '30/11', etc.) ou ID técnico na coluna Usuário
@@ -1262,13 +1291,32 @@ function upsertTask(task) {
     usuario = 'Allyson';
   }
   const dataPrevista = formatDueDateToDdMm(task.dueDate) || '25/10';
-  const statusStr = (task.status === 'completed' || task.status === 'Concluída' || task.status === 'concluida') ? 'Concluída' : 'Atual';
+  let statusStr = (task.status === 'completed' || task.status === 'Concluída' || task.status === 'concluida') ? 'Concluída' : 'Atual';
+
+  // Proteção anti-regressão: uma atualização comum (saveTask) atrasada NUNCA reverte uma tarefa já Concluída para Atual
+  // Somente uma reativação explícita (unfinishTask -> _allowReactivate: true) pode voltar Concluída para Atual
+  if (rowIndex > 0 && statusStr === 'Atual' && !task._allowReactivate) {
+    const idxStatusCol = headers.findIndex(function(h) { return h.indexOf('status') !== -1; });
+    const existingStatus = idxStatusCol !== -1 ? String(values[rowIndex - 1][idxStatusCol] || '').trim().toLowerCase() : '';
+    if (existingStatus === 'concluída' || existingStatus === 'concluida' || existingStatus === 'completed') {
+      statusStr = 'Concluída';
+    }
+  }
   
   // Se a tarefa está com status Atual (ainda não concluída), Data Concluída e Pontuação ficam em branco
-  const dataConcluida = statusStr === 'Concluída' && task.completedAt ? formatDueDateToDdMm(task.completedAt) : '';
-  const pontuacao = statusStr === 'Concluída' && task.score !== undefined && task.score !== null && task.score !== '' 
-    ? task.score 
-    : (statusStr === 'Concluída' && task.pontuacao !== undefined && task.pontuacao !== null ? task.pontuacao : '');
+  const idxDataConclCol = headers.findIndex(function(h) { return h.indexOf('concluid') !== -1 || h.indexOf('concluíd') !== -1; });
+  const idxPontCol = headers.findIndex(function(h) { return h.indexOf('pontua') !== -1 || h.indexOf('score') !== -1; });
+  const existingDataConcl = (rowIndex > 0 && idxDataConclCol !== -1 && values[rowIndex - 1][idxDataConclCol]) ? formatDueDateToDdMm(values[rowIndex - 1][idxDataConclCol]) : '';
+  const existingPont = (rowIndex > 0 && idxPontCol !== -1 && values[rowIndex - 1][idxPontCol] !== '' && values[rowIndex - 1][idxPontCol] !== null) ? values[rowIndex - 1][idxPontCol] : '';
+
+  const dataConcluida = statusStr === 'Concluída'
+    ? (task.completedAt ? formatDueDateToDdMm(task.completedAt) : existingDataConcl)
+    : '';
+  const pontuacao = statusStr === 'Concluída'
+    ? ((task.score !== undefined && task.score !== null && task.score !== '')
+        ? task.score
+        : ((task.pontuacao !== undefined && task.pontuacao !== null && task.pontuacao !== '') ? task.pontuacao : existingPont))
+    : '';
 
   // Formato da Aba Unificada: [ID, Marcador, Descrição, Usuário, Data Prevista, Data Concluída, Status, Pontuação, Marketplaces_JSON, Checklist_JSON, Observacoes, AtualizadoEm]
   const rowData = [
@@ -1320,7 +1368,8 @@ function moveTaskToActive(task) {
     ...task,
     status: 'in_progress',
     completedAt: '',
-    score: ''
+    score: '',
+    _allowReactivate: true
   });
 }
 
@@ -1751,17 +1800,21 @@ function deleteTaskRecord(sheetName, taskOrData) {
 
   const headers = values[0].map(h => String(h).toLowerCase().trim());
   const idxId = headers.indexOf('id');
-  const idxSku = headers.indexOf('sku') !== -1 ? headers.indexOf('sku') : headers.findIndex(h => h.includes('produto') || h.includes('sku'));
-  const idxAssignee = headers.findIndex(h => h.includes('atrib') && h.includes('para'));
+  const idxSku = headers.indexOf('sku') !== -1 ? headers.indexOf('sku') : headers.findIndex(h => h.includes('descri') || h.includes('produto') || h.includes('sku'));
+  const idxAssignee = headers.findIndex(h => h.includes('usuário') || h.includes('usuario') || (h.includes('atrib') && h.includes('para')));
 
-  // 1. Prioridade absoluta: Se tem ID, busca e exclui única e exclusivamente pelo ID
+  // 1. Prioridade absoluta: Se tem ID, busca e exclui TODAS as linhas com esse ID (de baixo para cima)
   if (idxId !== -1 && id) {
-    for (let i = 1; i < values.length; i++) {
+    let deletedCount = 0;
+    for (let i = values.length - 1; i >= 1; i--) {
       const rowId = String(values[i][idxId]).trim();
       if (rowId && (rowId === id || String(rowId).toLowerCase() === id.toLowerCase())) {
         sheet.deleteRow(i + 1);
-        return { deleted: true, matchedBy: 'id', id: id };
+        deletedCount++;
       }
+    }
+    if (deletedCount > 0) {
+      return { deleted: true, matchedBy: 'id', id: id, count: deletedCount };
     }
   }
 

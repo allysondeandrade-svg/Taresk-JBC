@@ -433,7 +433,10 @@ export default function TaskResultsModal({
               ) : (
                 userCompletedTasks.map((t, idx) => {
                   const score = calculateTaskScore(t);
-                  const isProduct = t.type === 'product_catalog' || t.productId;
+                  const rawType = String(t.type || '').trim().toLowerCase();
+                  const rawMarcador = String(t.marcador || '').trim().toLowerCase();
+                  const isExplicitSimple = rawMarcador === 'simples' || rawType === 'simple' || rawType === 'simples' || rawType === 'special' || rawType === 'especial';
+                  const isProduct = !isExplicitSimple && (rawMarcador === 'produto' || rawType === 'product_catalog' || rawType === 'produto' || Boolean(t.productId && String(t.productId) !== 'null'));
                   const marcador = isProduct ? 'Produto' : 'Simples';
                   const taskDesc = t.title || t.sku || t.productId || 'Tarefa';
                   const prevDate = formatDisplayDate(t.dueDate);

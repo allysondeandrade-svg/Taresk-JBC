@@ -943,23 +943,39 @@ export default function App() {
       }
     } catch (e) {}
 
-    const isProduct = taskToFinish.type === 'product_catalog' || taskToFinish.type === 'produto' || taskToFinish.productId || (taskToFinish.sku && taskToFinish.sku !== taskToFinish.title);
-    const marcador = isProduct ? 'Produto' : 'Simples';
+    const rawType = String(taskToFinish.type || '').trim().toLowerCase();
+    const rawMarcador = String(taskToFinish.marcador || '').trim().toLowerCase();
+    const isExplicitSimple = rawMarcador === 'simples' || rawType === 'simple' || rawType === 'simples' || rawType === 'special' || rawType === 'especial';
+    const isRecurrent = rawMarcador === 'recorrente' || rawType === 'recurrent' || rawType === 'recorrente';
+    const isProduct = !isExplicitSimple && !isRecurrent && (
+      rawMarcador === 'produto' ||
+      rawType === 'product_catalog' ||
+      rawType === 'produto' ||
+      (taskToFinish.productId && String(taskToFinish.productId) !== 'null') ||
+      (taskToFinish.sku && taskToFinish.sku !== taskToFinish.title)
+    );
+    const marcador = isRecurrent ? 'Recorrente' : (isProduct ? 'Produto' : 'Simples');
 
-    const finishedTask = {
+    const finishedTask = resolveSafeTaskUser({
       ...taskToFinish,
       id: taskToFinish.id, // Preserva exatamente o mesmo ID
+      type: isExplicitSimple ? 'simple' : (isRecurrent ? 'recurrent' : 'product_catalog'),
+      productId: isProduct ? (taskToFinish.productId || taskToFinish.sku || null) : null,
+      sku: isProduct ? (taskToFinish.sku || taskToFinish.productId || '') : '',
       status: 'completed',
       completedAt: completedDate,
       finishedTimestamp: Date.now(),
       score: calculatedScore,
       marcador: marcador,
-      descricao: taskToFinish.sku || taskToFinish.title || taskToFinish.productId || ''
-    };
+      descricao: isProduct ? (taskToFinish.sku || taskToFinish.title || taskToFinish.productId || '') : (taskToFinish.title || taskToFinish.sku || '')
+    }, users);
 
     if (taskToFinish?.id) {
       const strId = String(taskToFinish.id);
-      deletedTaskTimestampsRef.current[strId] = Date.now();
+      const nowTs = Date.now();
+      localTaskUpdatesRef.current[taskToFinish.id] = nowTs;
+      localTaskUpdatesRef.current[strId] = nowTs;
+      deletedTaskTimestampsRef.current[strId] = nowTs;
       delete createdTaskTimestampsRef.current[strId];
     }
 
