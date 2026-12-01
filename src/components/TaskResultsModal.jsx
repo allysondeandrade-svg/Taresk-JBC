@@ -230,12 +230,12 @@ export default function TaskResultsModal({
     { value: '12', label: 'Dezembro' }
   ];
 
-  // Helper para verificar se a tarefa concluída pertence ao mês selecionado
+  // Helper para verificar se a tarefa pertence ao mês selecionado considerando a Data Prevista (dueDate)
   const isTaskInSelectedMonth = (task) => {
     if (!task) return false;
     if (selectedMonth === 'all') return true;
     const targetMonthIdx = parseInt(selectedMonth, 10) - 1;
-    const dateStr = task.completedAt || task.updatedAt || task.finalizadoEm || task.dueDate;
+    const dateStr = task.dueDate || task.completedAt || task.updatedAt || task.finalizadoEm;
     if (!dateStr) return true;
 
     const str = String(dateStr).trim();
