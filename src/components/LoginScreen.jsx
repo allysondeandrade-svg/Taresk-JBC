@@ -104,7 +104,7 @@ export default function LoginScreen({ onLogin, users, onOpenSettings, isSyncing,
       }}>
         {/* Logo Oficial Taresk */}
         <img
-          src="./logo_taresk.png"
+          src="./logo_taresk.png?v=4"
           alt="Taresk"
           style={{
             width: '92px',

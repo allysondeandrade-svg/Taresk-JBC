@@ -67,7 +67,7 @@ export default function Header({
         <div style={{ display: 'flex', alignItems: 'center', gap: '24px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
             <img
-              src="./logo_taresk.png"
+              src="./logo_taresk.png?v=4"
               alt="Taresk"
               style={{
                 width: '40px',

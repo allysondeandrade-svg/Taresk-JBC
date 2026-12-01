@@ -398,7 +398,7 @@ export default function MobileAppView({
       }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
           <img
-            src="./logo_taresk.png"
+            src="./logo_taresk.png?v=4"
             alt="Taresk"
             style={{
               width: '26px',
