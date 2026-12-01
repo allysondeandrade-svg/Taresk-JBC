@@ -139,15 +139,18 @@ export default function App() {
     return INITIAL_TASKS;
   });
 
-  // Registro persistente de IDs de tarefas excluídas para evitar ressuscitação durante sincronização
-  const deletedTaskIdsRef = useRef(new Set((() => {
+  // Controle temporário em memória (15s) de tarefas excluídas/criadas localmente
+  // (NÃO bloqueia permanentemente via localStorage — a Planilha Google é sempre a fonte da verdade)
+  const deletedTaskTimestampsRef = useRef({});
+  const createdTaskTimestampsRef = useRef({});
+  const lastAutoSyncRef = useRef(0);
+
+  // Limpa qualquer bloqueio antigo preso no localStorage de versões anteriores
+  useEffect(() => {
     try {
-      const saved = localStorage.getItem('taresk_deleted_task_ids');
-      return saved ? JSON.parse(saved) : [];
-    } catch {
-      return [];
-    }
-  })()));
+      localStorage.removeItem('taresk_deleted_task_ids');
+    } catch { }
+  }, []);
 
   const [completedTasks, setCompletedTasks] = useState(() => {
     try {
@@ -357,25 +360,37 @@ export default function App() {
       const data = await SheetsApi.fetchAllData();
       if (data) {
         if (Array.isArray(data.tasks)) {
-          const sanitizedAllTasks = data.tasks.map(t => {
-            let chk = t.checklist;
-            let mp = t.marketplaces;
-            if (typeof chk === 'string') {
-              try { chk = JSON.parse(chk); } catch (e) { chk = []; }
-            }
-            if (!Array.isArray(chk) && typeof t.notes === 'string' && t.notes.startsWith('[')) {
-              try { chk = JSON.parse(t.notes); } catch (e) { }
-            }
-            if (typeof mp === 'string') {
-              try { mp = JSON.parse(mp); } catch (e) { mp = {}; }
-            }
-            const cleanUserTask = resolveSafeTaskUser(t, (Array.isArray(data.users) && data.users.length > 0) ? data.users : users);
-            return {
-              ...cleanUserTask,
-              checklist: Array.isArray(chk) ? chk : [],
-              marketplaces: (mp && typeof mp === 'object') ? mp : {}
-            };
-          });
+          const sanitizedAllTasks = data.tasks
+            .filter(t => {
+              if (!t) return false;
+              const hasRealContent = Boolean(
+                (t.sku && String(t.sku).trim()) ||
+                (t.productId && String(t.productId).trim()) ||
+                (t.assignedTo && String(t.assignedTo).trim()) ||
+                (t.dueDate && String(t.dueDate).trim()) ||
+                (t.title && String(t.title).trim() && !/^Tarefa \d+$/.test(String(t.title).trim()))
+              );
+              return hasRealContent;
+            })
+            .map(t => {
+              let chk = t.checklist;
+              let mp = t.marketplaces;
+              if (typeof chk === 'string') {
+                try { chk = JSON.parse(chk); } catch (e) { chk = []; }
+              }
+              if (!Array.isArray(chk) && typeof t.notes === 'string' && t.notes.startsWith('[')) {
+                try { chk = JSON.parse(t.notes); } catch (e) { }
+              }
+              if (typeof mp === 'string') {
+                try { mp = JSON.parse(mp); } catch (e) { mp = {}; }
+              }
+              const cleanUserTask = resolveSafeTaskUser(t, (Array.isArray(data.users) && data.users.length > 0) ? data.users : users);
+              return {
+                ...cleanUserTask,
+                checklist: Array.isArray(chk) ? chk : [],
+                marketplaces: (mp && typeof mp === 'object') ? mp : {}
+              };
+            });
 
           // Separa tarefas concluídas (Status === 'completed' ou 'Concluída')
           const incomingCompleted = sanitizedAllTasks.filter(t => 
@@ -409,16 +424,30 @@ export default function App() {
             return mergedCompleted;
           });
 
-          // Mescla com tarefas locais ativas garantindo que nenhuma tarefa válida seja descartada
+          // Espelha exatamente a planilha como fonte da verdade, protegendo apenas ações locais dos últimos 15 segundos
           setTasks(prevTasks => {
             const now = Date.now();
+            const OPTIMISTIC_WINDOW_MS = 15000;
             const incomingIds = new Set(incomingActive.map(t => String(t.id)));
             const completedIds = new Set(incomingCompleted.map(t => String(t.id)));
 
-            // Filtra incomingActive removendo as que foram explicitamente excluídas localmente
+            // Expira marcas temporárias com mais de 15 segundos
+            Object.keys(deletedTaskTimestampsRef.current).forEach(k => {
+              if (now - deletedTaskTimestampsRef.current[k] > OPTIMISTIC_WINDOW_MS) {
+                delete deletedTaskTimestampsRef.current[k];
+              }
+            });
+            Object.keys(createdTaskTimestampsRef.current).forEach(k => {
+              if (now - createdTaskTimestampsRef.current[k] > OPTIMISTIC_WINDOW_MS) {
+                delete createdTaskTimestampsRef.current[k];
+              }
+            });
+
+            // Ignora somente tarefas que acabaram de ser excluídas neste dispositivo (< 15s)
             const activeIncoming = incomingActive.filter(inc => {
               const strId = String(inc.id || '');
-              return !deletedTaskIdsRef.current.has(strId);
+              const deletedAt = deletedTaskTimestampsRef.current[strId] || 0;
+              return !(deletedAt && (now - deletedAt < OPTIMISTIC_WINDOW_MS));
             });
 
             // Notifica o usuário se novas tarefas forem atribuídas a ele via sincronização do Sheets
@@ -431,35 +460,34 @@ export default function App() {
                 }
               });
             } else {
-              // Primeira carga: registra todas as tarefas recebidas sem apitar alerta em lote
               activeIncoming.forEach(incomingTask => {
                 if (incomingTask.id) knownTaskIdsRef.current.add(String(incomingTask.id));
               });
               isInitialTasksLoadedRef.current = true;
             }
 
-            // 1. Atualiza as tarefas que vieram da planilha
-            // Tarefas vindas da planilha têm autoridade, a menos que tenham sido editadas no app há menos de 10 segundos
+            // 1. Tarefas da planilha têm autoridade total, exceto edições locais ainda em envio (< 15s)
             const updatedIncoming = activeIncoming.map(incomingTask => {
-              const localMatch = prevTasks.find(pt => pt.id && incomingTask.id && String(pt.id) === String(incomingTask.id));
-              const lastLocalUpdate = localMatch ? (localTaskUpdatesRef.current[localMatch.id] || localTaskUpdatesRef.current[String(localMatch.id)] || 0) : 0;
-              if (localMatch && (now - lastLocalUpdate < 10000)) {
+              const strId = String(incomingTask.id || '');
+              const localMatch = prevTasks.find(pt => pt.id && strId && String(pt.id) === strId);
+              const lastLocalUpdate = localMatch ? (localTaskUpdatesRef.current[localMatch.id] || localTaskUpdatesRef.current[strId] || 0) : 0;
+              if (localMatch && (now - lastLocalUpdate < OPTIMISTIC_WINDOW_MS)) {
                 return localMatch;
               }
               return incomingTask;
             });
 
-            // 2. Preserva tarefas locais que ainda não constem no snapshot da planilha E que não foram concluídas
+            // 2. Preserva localmente APENAS tarefas recém-criadas nos últimos 15s que ainda estão chegando na planilha
             const pendingLocalTasks = prevTasks.filter(pt => {
               const strId = String(pt.id || '');
-              if (deletedTaskIdsRef.current.has(strId)) return false;
+              if (deletedTaskTimestampsRef.current[strId]) return false;
               if (completedIds.has(strId)) return false;
-              const isMissingFromIncoming = !incomingIds.has(strId);
-              return isMissingFromIncoming;
+              if (incomingIds.has(strId)) return false;
+              const createdAt = createdTaskTimestampsRef.current[strId] || 0;
+              return createdAt > 0 && (now - createdAt < OPTIMISTIC_WINDOW_MS);
             });
 
             const merged = [...pendingLocalTasks, ...updatedIncoming];
-            // Salva imediatamente no localStorage para garantir persistência contínua
             try {
               localStorage.setItem('taresk_tasks', JSON.stringify(merged));
             } catch (e) {
@@ -578,9 +606,40 @@ export default function App() {
     }
   }, []);
 
-  // Carrega os dados da planilha uma única vez ao iniciar o aplicativo (sem ronda contínua)
+  // Carrega os dados da planilha ao iniciar, ao voltar para a aba/janela e periodicamente a cada 25s (apenas se a aba estiver visível)
   useEffect(() => {
     refreshFromSheets(true);
+    lastAutoSyncRef.current = Date.now();
+
+    const triggerSafeSync = () => {
+      if (document.visibilityState !== 'visible') return;
+      const now = Date.now();
+      if (now - lastAutoSyncRef.current < 8000) return;
+      lastAutoSyncRef.current = now;
+      refreshFromSheets(false);
+    };
+
+    const intervalId = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        lastAutoSyncRef.current = Date.now();
+        refreshFromSheets(false);
+      }
+    }, 25000);
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        triggerSafeSync();
+      }
+    };
+
+    window.addEventListener('focus', triggerSafeSync);
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    return () => {
+      clearInterval(intervalId);
+      window.removeEventListener('focus', triggerSafeSync);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
   }, [refreshFromSheets]);
 
   // Handlers de Autenticação
@@ -600,18 +659,17 @@ export default function App() {
 
   // Handlers de Tarefas com Sincronização Imediata
   const handleCreateTask = async (newTask) => {
-    localTaskUpdatesRef.current[newTask.id] = Date.now();
-    if (newTask?.id) {
-      const strId = String(newTask.id);
+    const now = Date.now();
+    const safeNewTask = resolveSafeTaskUser(newTask, users);
+    localTaskUpdatesRef.current[safeNewTask.id] = now;
+    if (safeNewTask?.id) {
+      const strId = String(safeNewTask.id);
       knownTaskIdsRef.current.add(strId);
-      // Garante que se o ID já esteve em deletedTaskIds no passado, seja removido
-      deletedTaskIdsRef.current.delete(strId);
-      try {
-        localStorage.setItem('taresk_deleted_task_ids', JSON.stringify(Array.from(deletedTaskIdsRef.current)));
-      } catch (e) { }
+      createdTaskTimestampsRef.current[strId] = now;
+      delete deletedTaskTimestampsRef.current[strId];
     }
     setTasks(prev => {
-      const updated = [newTask, ...prev];
+      const updated = [safeNewTask, ...prev];
       try {
         localStorage.setItem('taresk_tasks', JSON.stringify(updated));
       } catch (e) { }
@@ -619,14 +677,16 @@ export default function App() {
     });
 
     // Notifica o usuário atribuído sobre a nova tarefa criada
-    NotificationService.notifyTaskAssigned(newTask, currentUser, users);
+    NotificationService.notifyTaskAssigned(safeNewTask, currentUser, users);
 
-    await SheetsApi.syncTask(newTask);
+    await SheetsApi.syncTask(safeNewTask);
   };
 
   const handleDuplicateTask = (taskToDuplicate) => {
-    const newId = 'task_' + Date.now();
-    localTaskUpdatesRef.current[newId] = Date.now();
+    const now = Date.now();
+    const newId = 'task_' + now;
+    localTaskUpdatesRef.current[newId] = now;
+    createdTaskTimestampsRef.current[newId] = now;
 
     // Clona os checklists gerando novos ids para os itens
     const clonedChecklist = Array.isArray(taskToDuplicate.checklist)
@@ -836,22 +896,12 @@ export default function App() {
     if (strId) {
       delete localTaskUpdatesRef.current[id];
       delete localTaskUpdatesRef.current[strId];
-      deletedTaskIdsRef.current.add(strId);
-      try {
-        localStorage.setItem('taresk_deleted_task_ids', JSON.stringify(Array.from(deletedTaskIdsRef.current)));
-      } catch (e) {
-        console.error('Erro ao salvar deletedTaskIds:', e);
-      }
+      delete createdTaskTimestampsRef.current[strId];
+      deletedTaskTimestampsRef.current[strId] = Date.now();
     }
 
     setTasks(prev => {
-      const filtered = prev.filter(t => {
-        if (t.id === id || String(t.id) === strId) return false;
-        if (typeof taskOrId === 'object' && taskOrId.sku && t.sku === taskOrId.sku && t.assignedTo === taskOrId.assignedTo) {
-          return false;
-        }
-        return true;
-      });
+      const filtered = prev.filter(t => !(t.id === id || String(t.id) === strId));
       try {
         localStorage.setItem('taresk_tasks', JSON.stringify(filtered));
       } catch (e) { }
@@ -906,6 +956,12 @@ export default function App() {
       marcador: marcador,
       descricao: taskToFinish.sku || taskToFinish.title || taskToFinish.productId || ''
     };
+
+    if (taskToFinish?.id) {
+      const strId = String(taskToFinish.id);
+      deletedTaskTimestampsRef.current[strId] = Date.now();
+      delete createdTaskTimestampsRef.current[strId];
+    }
 
     setTasks(prev => prev.filter(t => t.id !== taskToFinish.id));
     setCompletedTasks(prev => [finishedTask, ...prev]);
@@ -975,6 +1031,7 @@ export default function App() {
       };
 
       localTaskUpdatesRef.current[nextTaskId] = Date.now();
+      createdTaskTimestampsRef.current[nextTaskId] = Date.now();
       setTimeout(() => {
         setTasks(prev => [nextRecurrentTask, ...prev]);
         SheetsApi.syncTask(nextRecurrentTask);
@@ -983,11 +1040,19 @@ export default function App() {
   };
 
   const handleUnfinishTask = (taskToReactivate) => {
-    const reactivated = {
+    const now = Date.now();
+    const reactivated = resolveSafeTaskUser({
       ...taskToReactivate,
       status: 'in_progress',
       completedAt: null
-    };
+    }, users);
+
+    if (reactivated?.id) {
+      const strId = String(reactivated.id);
+      createdTaskTimestampsRef.current[strId] = now;
+      localTaskUpdatesRef.current[strId] = now;
+      delete deletedTaskTimestampsRef.current[strId];
+    }
 
     setCompletedTasks(prev => prev.filter(t => t.id !== taskToReactivate.id));
     setTasks(prev => [reactivated, ...prev]);

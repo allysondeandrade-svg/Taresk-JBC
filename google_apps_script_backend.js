@@ -1076,7 +1076,13 @@ function getTasksDataAsJson(sheetName) {
   const idxObs = headers.findIndex(h => h.includes('obs') || h.includes('nota'));
   const idxDataHora = headers.findIndex(h => h.includes('atualizado') || h.includes('finalizado') || h.includes('timestamp'));
 
-  return rows.map((r, index) => {
+  return rows.reduce((acc, r, index) => {
+    // Ignora linhas completamente em branco na planilha para não gerar tarefas fantasmas
+    const hasAnyContent = r.some(function(cell) {
+      return String(cell === null || cell === undefined ? '' : cell).trim() !== '';
+    });
+    if (!hasAnyContent) return acc;
+
     let marketplaces = {};
     let checklist = [];
 
@@ -1147,7 +1153,7 @@ function getTasksDataAsJson(sheetName) {
     const scoreVal = (rawPont !== null && rawPont !== '' && !isNaN(Number(rawPont))) ? Number(rawPont) : null;
     const taskId = rawId || formatToFiveDigits(index + 1);
 
-    return {
+    acc.push({
       id: taskId,
       type: type,
       productId: sku,
@@ -1166,8 +1172,9 @@ function getTasksDataAsJson(sheetName) {
       finalizadoEm: timeField,
       completedAt: completedAtVal || timeField,
       score: scoreVal
-    };
-  });
+    });
+    return acc;
+  }, []);
 }
 
 function upsertTask(task) {

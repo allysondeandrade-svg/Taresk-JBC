@@ -803,7 +803,7 @@ export default function TasksView({
 
       {/* Lista de Tarefas */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-        {visibleTasks.map((task) => {
+        {visibleTasks.map((task, taskIdx) => {
           const progressPercent = calculateTaskProgress(task);
           const isDone = progressPercent === 100;
           const assignee = getAssignee(task.assignedTo);
@@ -846,7 +846,7 @@ export default function TasksView({
 
           return (
             <div
-              key={task.id}
+              key={`${task.id}_${taskIdx}`}
               style={{
                 background: '#ffffff',
                 borderRadius: '16px',
