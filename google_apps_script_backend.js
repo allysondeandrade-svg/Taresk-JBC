@@ -856,9 +856,14 @@ function parseBrazilianNumber(val) {
 function formatDueDateToDdMm(val) {
   if (!val) return '';
   if (val instanceof Date) {
-    var day = String(val.getDate()).padStart(2, '0');
-    var month = String(val.getMonth() + 1).padStart(2, '0');
-    return day + '/' + month;
+    try {
+      var tz = SpreadsheetApp.getActiveSpreadsheet().getSpreadsheetTimeZone() || 'America/Sao_Paulo';
+      return Utilities.formatDate(val, tz, 'dd/MM');
+    } catch (eTz) {
+      var day = String(val.getDate()).padStart(2, '0');
+      var month = String(val.getMonth() + 1).padStart(2, '0');
+      return day + '/' + month;
+    }
   }
   var str = String(val).trim();
   if (!str) return '';
@@ -868,9 +873,14 @@ function formatDueDateToDdMm(val) {
   }
   var d = new Date(str);
   if (!isNaN(d.getTime())) {
-    var day2 = String(d.getDate()).padStart(2, '0');
-    var month2 = String(d.getMonth() + 1).padStart(2, '0');
-    return day2 + '/' + month2;
+    try {
+      var tz2 = SpreadsheetApp.getActiveSpreadsheet().getSpreadsheetTimeZone() || 'America/Sao_Paulo';
+      return Utilities.formatDate(d, tz2, 'dd/MM');
+    } catch (eTz2) {
+      var day2 = String(d.getDate()).padStart(2, '0');
+      var month2 = String(d.getMonth() + 1).padStart(2, '0');
+      return day2 + '/' + month2;
+    }
   }
   return str;
 }
@@ -1184,9 +1194,9 @@ function getTasksDataAsJson(sheetName) {
       checklist: checklist,
       notes: notes,
       updatedAt: timeField,
-      finalizadoEm: timeField,
-      completedAt: completedAtVal || timeField,
-      score: scoreVal
+      finalizadoEm: finalStatus === 'completed' ? timeField : '',
+      completedAt: finalStatus === 'completed' ? completedAtVal : '',
+      score: finalStatus === 'completed' ? scoreVal : null
     });
     return acc;
   }, []);
@@ -1294,12 +1304,14 @@ function upsertTask(task) {
   let statusStr = (task.status === 'completed' || task.status === 'Concluída' || task.status === 'concluida') ? 'Concluída' : 'Atual';
 
   // Proteção anti-regressão: uma atualização comum (saveTask) atrasada NUNCA reverte uma tarefa já Concluída para Atual
-  // Somente uma reativação explícita (unfinishTask -> _allowReactivate: true) pode voltar Concluída para Atual
+  // e NUNCA sobrescreve a Data Concluída ou Pontuação já gravadas com dados antigos de um saveTask atrasado!
+  let wasProtectedCompleted = false;
   if (rowIndex > 0 && statusStr === 'Atual' && !task._allowReactivate) {
     const idxStatusCol = headers.findIndex(function(h) { return h.indexOf('status') !== -1; });
     const existingStatus = idxStatusCol !== -1 ? String(values[rowIndex - 1][idxStatusCol] || '').trim().toLowerCase() : '';
     if (existingStatus === 'concluída' || existingStatus === 'concluida' || existingStatus === 'completed') {
       statusStr = 'Concluída';
+      wasProtectedCompleted = true;
     }
   }
   
@@ -1310,12 +1322,14 @@ function upsertTask(task) {
   const existingPont = (rowIndex > 0 && idxPontCol !== -1 && values[rowIndex - 1][idxPontCol] !== '' && values[rowIndex - 1][idxPontCol] !== null) ? values[rowIndex - 1][idxPontCol] : '';
 
   const dataConcluida = statusStr === 'Concluída'
-    ? (task.completedAt ? formatDueDateToDdMm(task.completedAt) : existingDataConcl)
+    ? (wasProtectedCompleted ? existingDataConcl : (task.completedAt ? formatDueDateToDdMm(task.completedAt) : existingDataConcl))
     : '';
   const pontuacao = statusStr === 'Concluída'
-    ? ((task.score !== undefined && task.score !== null && task.score !== '')
-        ? task.score
-        : ((task.pontuacao !== undefined && task.pontuacao !== null && task.pontuacao !== '') ? task.pontuacao : existingPont))
+    ? (wasProtectedCompleted
+        ? existingPont
+        : ((task.score !== undefined && task.score !== null && task.score !== '')
+            ? task.score
+            : ((task.pontuacao !== undefined && task.pontuacao !== null && task.pontuacao !== '') ? task.pontuacao : existingPont)))
     : '';
 
   // Formato da Aba Unificada: [ID, Marcador, Descrição, Usuário, Data Prevista, Data Concluída, Status, Pontuação, Marketplaces_JSON, Checklist_JSON, Observacoes, AtualizadoEm]
@@ -1335,12 +1349,13 @@ function upsertTask(task) {
   ];
 
   if (rowIndex > 0) {
-    sheet.getRange(rowIndex, 4).setNumberFormat('@');
+    // Formata Usuário (col 4), Data Prevista (col 5) e Data Concluída (col 6) como texto simples para evitar conversão/deslocamento de fuso pelo Sheets
+    sheet.getRange(rowIndex, 4, 1, 3).setNumberFormat('@');
     sheet.getRange(rowIndex, 1, 1, rowData.length).setValues([rowData]);
   } else {
     sheet.appendRow(rowData);
     try {
-      sheet.getRange(sheet.getLastRow(), 4).setNumberFormat('@');
+      sheet.getRange(sheet.getLastRow(), 4, 1, 3).setNumberFormat('@');
     } catch (e) { }
   }
 

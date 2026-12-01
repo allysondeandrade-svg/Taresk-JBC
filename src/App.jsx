@@ -632,12 +632,19 @@ export default function App() {
       }
     };
 
+    const handleManualEventRefresh = () => {
+      lastAutoSyncRef.current = Date.now();
+      refreshFromSheets(false);
+    };
+
     window.addEventListener('focus', triggerSafeSync);
+    window.addEventListener('taresk:refresh', handleManualEventRefresh);
     document.addEventListener('visibilitychange', handleVisibility);
 
     return () => {
       clearInterval(intervalId);
       window.removeEventListener('focus', triggerSafeSync);
+      window.removeEventListener('taresk:refresh', handleManualEventRefresh);
       document.removeEventListener('visibilitychange', handleVisibility);
     };
   }, [refreshFromSheets]);

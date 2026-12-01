@@ -89,12 +89,16 @@ export function resolveSafeTaskUser(task, usersListOverride = null) {
     normalizedMarcador = 'Produto';
   }
 
+  const rawStatus = String(task.status || '').trim().toLowerCase();
+  const isCompletedStatus = rawStatus === 'completed' || rawStatus === 'concluída' || rawStatus === 'concluida';
+
   return {
     ...task,
     type: normalizedType || task.type,
     marcador: normalizedMarcador || task.marcador,
     productId: normalizedProductId,
     sku: normalizedSku,
+    completedAt: isCompletedStatus ? (task.completedAt || '') : '',
     assignedTo: safeAssignedTo,
     assignedByName: safeAssignedByName || safeAssignedTo || ''
   };

@@ -128,6 +128,7 @@ export default function TaskResultsModal({
   currentUser = null
 }) {
   const [isMobile, setIsMobile] = useState(() => window.innerWidth <= 768);
+  const [selectedMonth, setSelectedMonth] = useState(() => String(new Date().getMonth() + 1).padStart(2, '0'));
 
   useEffect(() => {
     const handleResize = () => {
@@ -136,6 +137,13 @@ export default function TaskResultsModal({
     window.addEventListener('resize', handleResize);
     return () => window.removeEventListener('resize', handleResize);
   }, []);
+
+  // Dispara sincronização imediata com a planilha sempre que o modal Resultados é aberto
+  useEffect(() => {
+    if (isOpen) {
+      window.dispatchEvent(new Event('taresk:refresh'));
+    }
+  }, [isOpen]);
 
   // Normalizador de busca de usuário
   const norm = (s) => String(s || '').toLowerCase().trim();
@@ -206,43 +214,62 @@ export default function TaskResultsModal({
 
   if (!isOpen) return null;
 
-  // Obtém o mês atual (0-indexado) e ano atual
-  const now = new Date();
-  const currentMonth = now.getMonth(); // 0 a 11
-  const currentYear = now.getFullYear();
+  const MONTHS_LIST = [
+    { value: 'all', label: 'Todos os Meses' },
+    { value: '01', label: 'Janeiro' },
+    { value: '02', label: 'Fevereiro' },
+    { value: '03', label: 'Março' },
+    { value: '04', label: 'Abril' },
+    { value: '05', label: 'Maio' },
+    { value: '06', label: 'Junho' },
+    { value: '07', label: 'Julho' },
+    { value: '08', label: 'Agosto' },
+    { value: '09', label: 'Setembro' },
+    { value: '10', label: 'Outubro' },
+    { value: '11', label: 'Novembro' },
+    { value: '12', label: 'Dezembro' }
+  ];
 
-  // Helper para verificar se a tarefa concluída pertence ao mês atual
-  const isTaskInCurrentMonth = (task) => {
+  // Helper para verificar se a tarefa concluída pertence ao mês selecionado
+  const isTaskInSelectedMonth = (task) => {
     if (!task) return false;
+    if (selectedMonth === 'all') return true;
+    const targetMonthIdx = parseInt(selectedMonth, 10) - 1;
     const dateStr = task.completedAt || task.updatedAt || task.finalizadoEm || task.dueDate;
-    if (!dateStr) return true; // Se não tem data especificada, conta como atual
+    if (!dateStr) return true;
 
     const str = String(dateStr).trim();
     if (/^\d{1,2}\/\d{1,2}$/.test(str)) {
       const [, m] = str.split('/').map(Number);
-      return (m - 1) === currentMonth;
+      return (m - 1) === targetMonthIdx;
     }
 
     const d = new Date(str);
     if (!isNaN(d.getTime())) {
-      return d.getMonth() === currentMonth && d.getFullYear() === currentYear;
+      return d.getMonth() === targetMonthIdx;
     }
     return true;
   };
 
-  // Filtra tarefas concluídas do usuário selecionado NO MÊS ATUAL
+  // Filtra tarefas concluídas do usuário selecionado no mês escolhido
   const safeCompletedTasks = Array.isArray(completedTasks) ? completedTasks : [];
   const userCompletedTasks = safeCompletedTasks.filter(t => {
     if (!t) return false;
-    // 1. Deve pertencer ao mês atual
-    if (!isTaskInCurrentMonth(t)) return false;
+    // 1. Filtro por mês
+    if (!isTaskInSelectedMonth(t)) return false;
 
-    // 2. Deve pertencer ao usuário selecionado
+    // 2. Deve pertencer ao usuário selecionado (verifica assignedTo e assignedByName)
     if (selectedUserId === 'all') return true;
     const taskAssignee = norm(t.assignedTo);
+    const taskAssigneeName = norm(t.assignedByName);
     const uId = norm(selectedUser?.id);
     const uName = norm(selectedUser?.name);
-    return taskAssignee === uId || taskAssignee === uName || (uName && taskAssignee.includes(uName));
+    return (
+      taskAssignee === uId ||
+      taskAssignee === uName ||
+      taskAssigneeName === uName ||
+      (uName && (taskAssignee.includes(uName) || taskAssigneeName.includes(uName)))
+    );
   });
 
   // Estatísticas do Usuário
@@ -328,36 +355,63 @@ export default function TaskResultsModal({
           <X size={isMobile ? 18 : 20} strokeWidth={2.5} />
         </button>
 
-        {/* Topo do Modal: Seletor de Usuários na ordem Jeremias, Johnathan, Allyson, João */}
+        {/* Topo do Modal: Seletor de Usuários + Seletor de Mês */}
         <div style={{ padding: isMobile ? '16px 14px 12px 14px' : '24px 28px 16px 28px', borderBottom: '1px solid #f1f5f9' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', overflowX: 'auto', paddingRight: '48px' }}>
-            {sortedUsers.map(u => {
-              const isSelected = norm(selectedUserId) === norm(u.id) || norm(selectedUserId) === norm(u.name);
-              return (
-                <button
-                  key={u.id}
-                  onClick={() => setSelectedUserId(u.id)}
-                  style={{
-                    padding: isMobile ? '6px 12px' : '8px 18px',
-                    borderRadius: '9999px',
-                    fontSize: isMobile ? '12px' : '13px',
-                    fontWeight: '700',
-                    border: isSelected ? '1.5px solid #7c3aed' : '1px solid #e2e8f0',
-                    background: isSelected ? '#ede9fe' : '#ffffff',
-                    color: isSelected ? '#6d28d9' : '#64748b',
-                    cursor: 'pointer',
-                    whiteSpace: 'nowrap',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '6px',
-                    transition: 'all 0.15s ease'
-                  }}
-                >
-                  <span style={{ fontSize: '13px' }}>👤</span>
-                  <span>{u.name}</span>
-                </button>
-              );
-            })}
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px', paddingRight: '48px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', overflowX: 'auto' }}>
+              {sortedUsers.map(u => {
+                const isSelected = norm(selectedUserId) === norm(u.id) || norm(selectedUserId) === norm(u.name);
+                return (
+                  <button
+                    key={u.id}
+                    onClick={() => setSelectedUserId(u.id)}
+                    style={{
+                      padding: isMobile ? '6px 12px' : '8px 18px',
+                      borderRadius: '9999px',
+                      fontSize: isMobile ? '12px' : '13px',
+                      fontWeight: '700',
+                      border: isSelected ? '1.5px solid #7c3aed' : '1px solid #e2e8f0',
+                      background: isSelected ? '#ede9fe' : '#ffffff',
+                      color: isSelected ? '#6d28d9' : '#64748b',
+                      cursor: 'pointer',
+                      whiteSpace: 'nowrap',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '6px',
+                      transition: 'all 0.15s ease'
+                    }}
+                  >
+                    <span style={{ fontSize: '13px' }}>👤</span>
+                    <span>{u.name}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <span style={{ fontSize: '12px', fontWeight: '700', color: '#64748b' }}>Mês:</span>
+              <select
+                value={selectedMonth}
+                onChange={(e) => setSelectedMonth(e.target.value)}
+                style={{
+                  padding: isMobile ? '5px 10px' : '7px 12px',
+                  borderRadius: '10px',
+                  border: '1.5px solid #e2e8f0',
+                  background: '#f8fafc',
+                  color: '#0f172a',
+                  fontSize: isMobile ? '12px' : '13px',
+                  fontWeight: '700',
+                  outline: 'none',
+                  cursor: 'pointer'
+                }}
+              >
+                {MONTHS_LIST.map(m => (
+                  <option key={m.value} value={m.value}>
+                    {m.label}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
         </div>
 
