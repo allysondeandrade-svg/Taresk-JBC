@@ -5,6 +5,75 @@
 // URL do Apps Script oficial da JBC Eletro
 const DEFAULT_APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycby8f8_gggTpEgxWEblfw5o4JU1OVh0CYZpmD7rhcpoMNaR-FSC87Tql3_TbIl7-GeBn/exec';
 
+export function isDateLikeUserValue(val) {
+  if (!val) return false;
+  if (val instanceof Date) return true;
+  const s = String(val).trim().toLowerCase();
+  if (!s) return false;
+  if (/^(mon|tue|wed|thu|fri|sat|sun)\b/.test(s)) return true;
+  if (s.includes('gmt') || s.includes('utc') || s.includes('00:00:00') || s.includes('horário padrão') || s.includes('horario padrao')) return true;
+  if (/^\d{1,2}\/\d{1,2}(\/\d{2,4})?$/.test(s)) return true;
+  if (/^\d{4}-\d{2}-\d{2}/.test(s)) return true;
+  if (/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\b/.test(s) && /\b20\d{2}\b/.test(s)) return true;
+  return false;
+}
+
+export function resolveSafeTaskUser(task, usersListOverride = null) {
+  if (!task || typeof task !== 'object') return task;
+
+  let usersList = Array.isArray(usersListOverride) ? usersListOverride : [];
+  if (usersList.length === 0) {
+    try {
+      const savedUsers = localStorage.getItem('taresk_users');
+      if (savedUsers) usersList = JSON.parse(savedUsers);
+    } catch { }
+  }
+
+  const findUserName = (raw) => {
+    if (!raw || isDateLikeUserValue(raw)) return '';
+    const s = String(raw).trim();
+    const lower = s.toLowerCase();
+    if (!s || lower === 'colaborador' || lower === 'desconhecido' || lower === 'não atribuído' || lower === 'nao atribuido') return '';
+
+    const matched = usersList.find(u => {
+      if (!u) return false;
+      const uId = String(u.id || '').trim().toLowerCase();
+      const uName = String(u.name || '').trim().toLowerCase();
+      const uEmail = String(u.email || '').trim().toLowerCase();
+      return (uId && uId === lower) || (uName && uName === lower) || (uEmail && uEmail === lower);
+    });
+    if (matched?.name) return String(matched.name).trim();
+
+    if (lower === 'user_master' || lower.includes('master')) {
+      const admin = usersList.find(u => u && (u.role === 'premium_admin' || String(u.name || '').toLowerCase().includes('allyson')));
+      return admin?.name || 'Allyson';
+    }
+
+    if (lower.startsWith('user_')) {
+      const clean = s.replace(/^user_/i, '').replace(/_40.*$/i, '').replace(/@.*$/, '').replace(/_+/g, ' ').trim();
+      if (clean && !isDateLikeUserValue(clean)) {
+        const approx = usersList.find(u => u?.name && (u.name.toLowerCase().includes(clean.toLowerCase()) || clean.toLowerCase().includes(u.name.toLowerCase())));
+        if (approx?.name) return approx.name;
+        return clean.split(' ').map(w => w ? w.charAt(0).toUpperCase() + w.slice(1) : '').join(' ');
+      }
+      return '';
+    }
+
+    return s;
+  };
+
+  // Prioriza assignedTo (que vem da coluna Usuário da planilha ou do seletor Atribuir Para) antes de assignedByName
+  const resolvedName = findUserName(task.assignedTo) || findUserName(task.assignedByName) || '';
+  const safeAssignedTo = isDateLikeUserValue(task.assignedTo) ? resolvedName : (task.assignedTo || resolvedName);
+  const safeAssignedByName = resolvedName || (isDateLikeUserValue(task.assignedByName) ? '' : (task.assignedByName || ''));
+
+  return {
+    ...task,
+    assignedTo: safeAssignedTo,
+    assignedByName: safeAssignedByName || safeAssignedTo || ''
+  };
+}
+
 export const SheetsApi = {
   getUrl: () => localStorage.getItem('taresk_sheets_api_url') || DEFAULT_APPS_SCRIPT_URL,
   setUrl: (url) => localStorage.setItem('taresk_sheets_api_url', url.trim()),
@@ -39,13 +108,15 @@ export const SheetsApi = {
     const url = this.getUrl();
     if (!url) return false;
 
+    const cleanTask = resolveSafeTaskUser(task);
+
     try {
       await fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain' }, // text/plain evita bloqueio de preflight CORS no Apps Script
         body: JSON.stringify({
           action: 'saveTask',
-          data: task
+          data: cleanTask
         })
       });
       return true;
@@ -119,13 +190,15 @@ export const SheetsApi = {
     const url = this.getUrl();
     if (!url) return false;
 
+    const cleanTask = resolveSafeTaskUser(task);
+
     try {
       await fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain' },
         body: JSON.stringify({
           action: 'finishTask',
-          data: task
+          data: cleanTask
         })
       });
       return true;
@@ -142,13 +215,15 @@ export const SheetsApi = {
     const url = this.getUrl();
     if (!url) return false;
 
+    const cleanTask = resolveSafeTaskUser(task);
+
     try {
       await fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain' },
         body: JSON.stringify({
           action: 'unfinishTask',
-          data: task
+          data: cleanTask
         })
       });
       return true;
@@ -165,13 +240,15 @@ export const SheetsApi = {
     const url = this.getUrl();
     if (!url) return false;
 
+    const cleanTask = resolveSafeTaskUser(task);
+
     try {
       await fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain' },
         body: JSON.stringify({
           action: 'saveCompletedTask',
-          data: task
+          data: cleanTask
         })
       });
       return true;

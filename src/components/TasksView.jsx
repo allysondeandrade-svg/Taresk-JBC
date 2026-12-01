@@ -174,10 +174,11 @@ export default function TasksView({
 
   const handleStartEdit = (t) => {
     setEditingTask(t);
+    const resolvedAssignee = getAssignee(t.assignedTo);
     setEditForm({
       title: t.title || t.sku || '',
       dueDate: formatDueDateDisplay(t.dueDate),
-      assignedTo: t.assignedTo || '',
+      assignedTo: resolvedAssignee?.id || t.assignedTo || '',
       notes: t.notes || ''
     });
     const subs = Array.isArray(t.checklist) ? t.checklist.map(c => ({ ...c })) : [];
@@ -206,14 +207,17 @@ export default function TasksView({
       updatedChecklist = [{ id: `chk_${Date.now()}_0`, label: newTitle, completed: false }];
     }
 
+    const resolvedEditUser = getAssignee(editForm.assignedTo);
+    const resolvedUserName = resolvedEditUser?.name || '';
+
     const payload = {
       ...editingTask,
       ...editForm,
       title: newTitle,
       sku: editingTask.sku ? newTitle : (editingTask.productId || newTitle),
       dueDate: formatDueDateDisplay(editForm.dueDate),
-      assignedTo: editForm.assignedTo,
-      assignedByName: users.find(u => String(u.id) === String(editForm.assignedTo))?.name || editingTask.assignedByName || 'Colaborador',
+      assignedTo: resolvedEditUser?.id || editForm.assignedTo,
+      assignedByName: resolvedUserName || (editingTask.assignedByName && !/^(mon|tue|wed|thu|fri|sat|sun)\b/i.test(String(editingTask.assignedByName)) ? editingTask.assignedByName : 'Colaborador'),
       notes: editForm.notes || '',
       checklist: updatedChecklist
     };

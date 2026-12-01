@@ -420,25 +420,90 @@ function fixUnifiedTaskSheetHeaders(sheet) {
   try {
     const lastRow = sheet.getLastRow();
     if (lastRow > 1) {
-      const colUsuarioValues = sheet.getRange(2, 4, lastRow - 1, 1).getValues();
+      const colUsuarioRange = sheet.getRange(2, 4, lastRow - 1, 1);
+      colUsuarioRange.setNumberFormat('@');
+      const colUsuarioValues = colUsuarioRange.getValues();
       let changed = false;
       for (let i = 0; i < colUsuarioValues.length; i++) {
-        const val = String(colUsuarioValues[i][0] || '').trim();
-        const s = val.toLowerCase();
-        const isDate = s.includes('mon ') || s.includes('tue ') || s.includes('wed ') || s.includes('thu ') || s.includes('fri ') || s.includes('sat ') || s.includes('sun ') ||
-          s.includes('gmt') || /^\d{1,2}\/\d{1,2}$/.test(s) || /^\d{4}-\d{2}-\d{2}/.test(s) || (s.includes('202') && (s.includes('nov') || s.includes('dec') || s.includes('jan')));
-        if (isDate) {
+        if (isDateLikeString(colUsuarioValues[i][0])) {
           colUsuarioValues[i][0] = 'Allyson';
           changed = true;
         }
       }
       if (changed) {
-        sheet.getRange(2, 4, colUsuarioValues.length, 1).setValues(colUsuarioValues);
+        colUsuarioRange.setValues(colUsuarioValues);
       }
     }
   } catch (err) { }
 
   styleHeader(sheet);
+}
+
+/**
+ * Detecta se um valor é um objeto Date ou uma string que representa data/horário
+ * (ex: 'Mon Nov 30 2026 00:00:00 GMT-0300', '30/11', '2026-11-30')
+ */
+function isDateLikeString(val) {
+  if (!val) return false;
+  if (val instanceof Date) return true;
+  const s = String(val).trim().toLowerCase();
+  if (!s) return false;
+  if (/^(mon|tue|wed|thu|fri|sat|sun)\b/.test(s)) return true;
+  if (s.indexOf('gmt') !== -1 || s.indexOf('utc') !== -1 || s.indexOf('00:00:00') !== -1 || s.indexOf('horário padrão') !== -1 || s.indexOf('horario padrao') !== -1) return true;
+  if (/^\d{1,2}\/\d{1,2}(\/\d{2,4})?$/.test(s)) return true;
+  if (/^\d{4}-\d{2}-\d{2}/.test(s)) return true;
+  if (/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\b/.test(s) && /\b20\d{2}\b/.test(s)) return true;
+  return false;
+}
+
+/**
+ * Resolve com segurança o nome humano de um usuário a partir de ID, nome ou email,
+ * rejeitando qualquer valor em formato de data ou placeholder genérico.
+ */
+function resolveValidTaskUserName(rawVal, usersList) {
+  if (!rawVal || isDateLikeString(rawVal)) return '';
+  const s = String(rawVal).trim();
+  const lower = s.toLowerCase();
+  if (!s || lower === 'colaborador' || lower === 'desconhecido' || lower === 'não atribuído' || lower === 'nao atribuido') {
+    return '';
+  }
+
+  const list = Array.isArray(usersList) ? usersList : [];
+  for (let i = 0; i < list.length; i++) {
+    const u = list[i];
+    if (!u) continue;
+    const uId = String(u.id || '').trim().toLowerCase();
+    const uName = String(u.name || '').trim().toLowerCase();
+    const uEmail = String(u.email || '').trim().toLowerCase();
+    if ((uId && uId === lower) || (uName && uName === lower) || (uEmail && uEmail === lower)) {
+      return String(u.name || s).trim();
+    }
+  }
+
+  if (lower === 'user_master' || lower.indexOf('master') !== -1) {
+    for (let j = 0; j < list.length; j++) {
+      if (list[j] && (list[j].role === 'premium_admin' || String(list[j].name || '').toLowerCase().indexOf('allyson') !== -1)) {
+        return String(list[j].name).trim();
+      }
+    }
+    return 'Allyson';
+  }
+
+  if (lower.indexOf('user_') === 0) {
+    const clean = s.replace(/^user_/i, '').replace(/_40.*$/i, '').replace(/@.*$/, '').replace(/_+/g, ' ').trim();
+    if (clean && !isDateLikeString(clean)) {
+      for (let k = 0; k < list.length; k++) {
+        const uNameK = String((list[k] && list[k].name) || '').trim();
+        if (uNameK && (uNameK.toLowerCase().indexOf(clean.toLowerCase()) !== -1 || clean.toLowerCase().indexOf(uNameK.toLowerCase()) !== -1)) {
+          return uNameK;
+        }
+      }
+      return clean.split(' ').map(function(w) { return w ? (w.charAt(0).toUpperCase() + w.slice(1)) : ''; }).join(' ');
+    }
+    return '';
+  }
+
+  return s;
 }
 
 function fixCompletedTaskSheetHeaders(sheet) {
@@ -1041,29 +1106,15 @@ function getTasksDataAsJson(sheetName) {
     const sku = (idxProdId !== -1 && r[idxProdId]) ? String(r[idxProdId]).trim() : String(r[2] || r[1] || '').trim();
     const title = (idxTitulo !== -1 && r[idxTitulo]) ? String(r[idxTitulo]).trim() : sku;
     
-    // Leitura segura do usuário atribuído na planilha
-    let assignedTo = (idxAtribPara !== -1 && r[idxAtribPara]) ? String(r[idxAtribPara]).trim() : String(r[3] || '').trim();
-    let assignedByName = (idxAtribPor !== -1 && r[idxAtribPor]) ? String(r[idxAtribPor]).trim() : String(r[4] || '').trim();
-    
-    // Função auxiliar para detectar se o texto lido é uma data em vez de nome de usuário
-    const isDatePattern = (str) => {
-      if (!str) return false;
-      const s = String(str).toLowerCase().trim();
-      return s.includes('mon ') || s.includes('tue ') || s.includes('wed ') || s.includes('thu ') || s.includes('fri ') || s.includes('sat ') || s.includes('sun ') ||
-        s.includes('gmt') || /^\d{1,2}\/\d{1,2}$/.test(s) || /^\d{4}-\d{2}-\d{2}/.test(s) || (s.includes('202') && (s.includes('nov') || s.includes('dec') || s.includes('jan') || s.includes('out') || s.includes('dez')));
-    };
+    // Leitura segura do usuário atribuído na planilha (NUNCA lê r[4]/Data Prevista como assignedByName!)
+    const rawAssignedTo = (idxAtribPara !== -1) ? r[idxAtribPara] : r[3];
+    const rawAssignedBy = (idxAtribPor !== -1) ? r[idxAtribPor] : '';
+    const assignedTo = isDateLikeString(rawAssignedTo) ? '' : String(rawAssignedTo || '').trim();
+    const assignedByFromCol = isDateLikeString(rawAssignedBy) ? '' : String(rawAssignedBy || '').trim();
+    const assignedByName = assignedTo || assignedByFromCol;
 
-    if (isDatePattern(assignedTo)) {
-      assignedTo = 'Allyson';
-    }
-    if (isDatePattern(assignedByName)) {
-      assignedByName = 'Allyson';
-    }
-    if (!assignedByName && assignedTo) {
-      assignedByName = assignedTo;
-    }
-
-    const createdById = (idxCriadoPor !== -1 && r[idxCriadoPor]) ? String(r[idxCriadoPor]).trim() : String(r[5] || '').trim();
+    const rawCreatedBy = (idxCriadoPor !== -1) ? r[idxCriadoPor] : '';
+    const createdById = isDateLikeString(rawCreatedBy) ? '' : String(rawCreatedBy || '').trim();
     const dueDate = formatDueDateToDdMm(idxPrazo !== -1 ? r[idxPrazo] : r[6]);
     const rawStatus = (idxStatus !== -1 && r[idxStatus]) ? String(r[idxStatus]).trim().toLowerCase() : '';
     var finalStatus = 'in_progress';
@@ -1132,7 +1183,7 @@ function upsertTask(task) {
   const hasIdCol = headers.indexOf('id') !== -1;
   const idxId = hasIdCol ? headers.indexOf('id') : -1;
   const idxSku = headers.indexOf('sku') !== -1 ? headers.indexOf('sku') : (hasIdCol ? 2 : 1);
-  const idxAssignee = headers.findIndex(h => h.includes('atrib') && h.includes('para'));
+  const idxAssignee = headers.findIndex(h => h.includes('usuário') || h.includes('usuario') || (h.includes('atrib') && h.includes('para')));
 
   let rowIndex = -1;
   const targetId = String(task.id || '').trim();
@@ -1189,39 +1240,19 @@ function upsertTask(task) {
 
   const descricao = task.sku || task.title || task.productId || '';
   
-  // Resolução inteligente e segura do nome do Usuário
+  // Resolução inteligente e segura do nome do Usuário (prioriza assignedTo -> assignedByName -> valor válido existente na linha)
   // Garante que NUNCA seja gravada uma data (ex: 'Mon Nov 30 2026', '30/11', etc.) ou ID técnico na coluna Usuário
-  let usuario = '';
-  const candidateRaw = String(task.assignedByName || task.assignedTo || '').trim();
-  const isDatePattern = (str) => {
-    if (!str) return false;
-    const s = str.toLowerCase();
-    return s.includes('mon ') || s.includes('tue ') || s.includes('wed ') || s.includes('thu ') || s.includes('fri ') || s.includes('sat ') || s.includes('sun ') ||
-      s.includes('gmt') || /^\d{1,2}\/\d{1,2}/.test(s) || /^\d{4}-\d{2}-\d{2}/.test(s) || (s.includes('202') && (s.includes('nov') || s.includes('dec') || s.includes('jan') || s.includes('out') || s.includes('dez')));
-  };
-
-  if (candidateRaw && !isDatePattern(candidateRaw)) {
-    // Se for um ID técnico (ex: 'user_master', 'user_colab_1', etc.), converte para o Nome Humano
-    const usersList = getUsersDataAsJson();
-    const matchedUser = usersList.find(u => String(u.id).toLowerCase() === candidateRaw.toLowerCase() || String(u.name).toLowerCase() === candidateRaw.toLowerCase());
-    if (matchedUser && matchedUser.name) {
-      usuario = matchedUser.name;
-    } else if (candidateRaw.toLowerCase() === 'user_master' || candidateRaw.toLowerCase().includes('master')) {
-      usuario = 'Allyson';
-    } else if (candidateRaw.startsWith('user_')) {
-      const clean = candidateRaw.replace(/^user_/, '').replace(/_40.*$/, '').replace(/@.*$/, '').replace(/_+/g, ' ');
-      usuario = clean.split(' ').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
-    } else {
-      usuario = candidateRaw;
-    }
+  const usersList = getUsersDataAsJson();
+  let usuario = resolveValidTaskUserName(task.assignedTo, usersList);
+  if (!usuario) {
+    usuario = resolveValidTaskUserName(task.assignedByName, usersList);
   }
-
-  // Fallback caso ainda esteja vazio ou tenha sido filtrado por ser data
-  if (!usuario || isDatePattern(usuario)) {
-    const usersList = getUsersDataAsJson();
-    const idCandidate = String(task.assignedTo || '').trim();
-    const matchedUser = usersList.find(u => String(u.id).toLowerCase() === idCandidate.toLowerCase());
-    usuario = matchedUser?.name || 'Allyson';
+  if (!usuario && rowIndex > 0) {
+    const colUserIdx = idxAssignee !== -1 ? idxAssignee : 3;
+    usuario = resolveValidTaskUserName(values[rowIndex - 1][colUserIdx], usersList);
+  }
+  if (!usuario) {
+    usuario = 'Allyson';
   }
   const dataPrevista = formatDueDateToDdMm(task.dueDate) || '25/10';
   const statusStr = (task.status === 'completed' || task.status === 'Concluída' || task.status === 'concluida') ? 'Concluída' : 'Atual';
@@ -1249,9 +1280,13 @@ function upsertTask(task) {
   ];
 
   if (rowIndex > 0) {
+    sheet.getRange(rowIndex, 4).setNumberFormat('@');
     sheet.getRange(rowIndex, 1, 1, rowData.length).setValues([rowData]);
   } else {
     sheet.appendRow(rowData);
+    try {
+      sheet.getRange(sheet.getLastRow(), 4).setNumberFormat('@');
+    } catch (e) { }
   }
 
   return { id: finalId, updated: true };

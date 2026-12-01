@@ -17,7 +17,7 @@ import AnnotationsView from './components/AnnotationsView';
 import ConciliacaoView from './components/ConciliacaoView';
 import FullPlanningView from './components/FullPlanningView';
 import { NotificationService } from './services/notificationService';
-import { SheetsApi } from './services/sheetsApi';
+import { SheetsApi, resolveSafeTaskUser } from './services/sheetsApi';
 import {
   INITIAL_USERS,
   INITIAL_PRODUCTS,
@@ -129,8 +129,14 @@ export default function App() {
   });
 
   const [tasks, setTasks] = useState(() => {
-    const saved = localStorage.getItem('taresk_tasks');
-    return saved ? JSON.parse(saved) : INITIAL_TASKS;
+    try {
+      const saved = localStorage.getItem('taresk_tasks');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed.map(t => resolveSafeTaskUser(t));
+      }
+    } catch { }
+    return INITIAL_TASKS;
   });
 
   // Registro persistente de IDs de tarefas excluídas para evitar ressuscitação durante sincronização
@@ -144,8 +150,14 @@ export default function App() {
   })()));
 
   const [completedTasks, setCompletedTasks] = useState(() => {
-    const saved = localStorage.getItem('taresk_completed_tasks');
-    return saved ? JSON.parse(saved) : [];
+    try {
+      const saved = localStorage.getItem('taresk_completed_tasks');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed.map(t => resolveSafeTaskUser(t));
+      }
+    } catch { }
+    return [];
   });
 
 
@@ -357,8 +369,9 @@ export default function App() {
             if (typeof mp === 'string') {
               try { mp = JSON.parse(mp); } catch (e) { mp = {}; }
             }
+            const cleanUserTask = resolveSafeTaskUser(t, (Array.isArray(data.users) && data.users.length > 0) ? data.users : users);
             return {
-              ...t,
+              ...cleanUserTask,
               checklist: Array.isArray(chk) ? chk : [],
               marketplaces: (mp && typeof mp === 'object') ? mp : {}
             };
@@ -376,7 +389,10 @@ export default function App() {
 
           // Atualiza lista de concluídas (e mescla com completedTasks antigas caso existam)
           setCompletedTasks(prevCompleted => {
-            const completedFromCompletedSheet = Array.isArray(data.completedTasks) ? data.completedTasks : [];
+            const latestUsersList = (Array.isArray(data.users) && data.users.length > 0) ? data.users : users;
+            const completedFromCompletedSheet = Array.isArray(data.completedTasks)
+              ? data.completedTasks.map(ct => resolveSafeTaskUser(ct, latestUsersList))
+              : [];
             const allCompletedSources = [...incomingCompleted, ...completedFromCompletedSheet];
             const seen = new Set();
             const mergedCompleted = [];
@@ -778,12 +794,11 @@ export default function App() {
     localTaskUpdatesRef.current[taskId] = Date.now();
     setTasks(prev => prev.map(t => {
       if (t.id === taskId) {
-        const targetUser = users.find(u => String(u.id) === String(newAssigneeId) || String(u.name) === String(newAssigneeId));
-        const updated = {
+        const updated = resolveSafeTaskUser({
           ...t,
           assignedTo: newAssigneeId,
-          assignedByName: targetUser?.name || t.assignedByName || 'Colaborador'
-        };
+          assignedByName: ''
+        }, users);
         NotificationService.notifyTaskAssigned(updated, currentUser, users);
         SheetsApi.syncTask(updated);
         return updated;
@@ -801,15 +816,10 @@ export default function App() {
     setTasks(prev => prev.map(t => {
       if (String(t.id) === strId || t.id === id) {
         const isReassigned = updatedFields.assignedTo && updatedFields.assignedTo !== t.assignedTo;
-        const targetAssigneeId = updatedFields.assignedTo || t.assignedTo;
-        const targetUser = users.find(u => String(u.id) === String(targetAssigneeId) || String(u.name) === String(targetAssigneeId));
-        const resolvedAssignedByName = updatedFields.assignedByName || (targetUser ? targetUser.name : (t.assignedByName || 'Colaborador'));
-        
-        const updated = {
+        const updated = resolveSafeTaskUser({
           ...t,
-          ...updatedFields,
-          assignedByName: resolvedAssignedByName
-        };
+          ...updatedFields
+        }, users);
         if (isReassigned) {
           NotificationService.notifyTaskAssigned(updated, currentUser, users);
         }

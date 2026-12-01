@@ -82,19 +82,28 @@ export default function CompletedTasksView({
   });
 
   const startEdit = (t) => {
+    const matchedUser = users.find(u =>
+      String(u.id).toLowerCase() === String(t.assignedTo || '').toLowerCase() ||
+      String(u.name).toLowerCase() === String(t.assignedTo || '').toLowerCase()
+    );
     setEditingId(t.id);
     setEditForm({
       title: t.title,
       dueDate: t.dueDate,
       notes: t.notes || '',
-      assignedTo: t.assignedTo
+      assignedTo: matchedUser?.id || t.assignedTo
     });
   };
 
   const handleSaveEdit = (id) => {
+    const matchedUser = users.find(u =>
+      String(u.id).toLowerCase() === String(editForm.assignedTo || '').toLowerCase() ||
+      String(u.name).toLowerCase() === String(editForm.assignedTo || '').toLowerCase()
+    );
     onUpdateCompletedTask(id, {
       ...editForm,
-      assignedByName: users.find(u => u.id === editForm.assignedTo)?.name || 'Colaborador'
+      assignedTo: matchedUser?.id || editForm.assignedTo,
+      assignedByName: matchedUser?.name || 'Colaborador'
     });
     setEditingId(null);
   };
