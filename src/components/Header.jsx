@@ -66,21 +66,18 @@ export default function Header({
         {/* Esquerda: Logo Taresk + Abas principais como na imagem */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '24px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <div style={{
-              width: '38px',
-              height: '38px',
-              borderRadius: '10px',
-              background: 'linear-gradient(135deg, #6c5ce7 0%, #4834d4 100%)',
-              color: '#fff',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              fontWeight: '800',
-              fontSize: '18px',
-              boxShadow: '0 4px 10px rgba(108, 92, 231, 0.35)'
-            }}>
-              T
-            </div>
+            <img
+              src="./logo_taresk.png"
+              alt="Taresk"
+              style={{
+                width: '40px',
+                height: '40px',
+                borderRadius: '10px',
+                objectFit: 'cover',
+                boxShadow: '0 4px 10px rgba(95, 36, 159, 0.3)',
+                display: 'block'
+              }}
+            />
             <div>
               <span style={{ fontSize: '18px', fontWeight: '800', color: '#1e293b', letterSpacing: '-0.5px' }}>
                 Taresk

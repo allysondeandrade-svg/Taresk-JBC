@@ -398,20 +398,17 @@ export default function MobileAppView({
         boxSizing: 'border-box'
       }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-          <div style={{
-            width: '24px',
-            height: '24px',
-            borderRadius: '6px',
-            background: 'linear-gradient(135deg, #6c5ce7 0%, #4834d4 100%)',
-            color: '#fff',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            fontWeight: '800',
-            fontSize: '12px'
-          }}>
-            T
-          </div>
+          <img
+            src="./logo_taresk.png"
+            alt="Taresk"
+            style={{
+              width: '26px',
+              height: '26px',
+              borderRadius: '7px',
+              objectFit: 'cover',
+              display: 'block'
+            }}
+          />
           <span style={{ fontWeight: '800', color: isDark ? '#f8fafc' : '#1e293b', fontSize: '13px' }}>Taresk Mobile</span>
           {isSyncing && <RefreshCw size={12} className="animate-spin" color="#8b5cf6" />}
         </div>

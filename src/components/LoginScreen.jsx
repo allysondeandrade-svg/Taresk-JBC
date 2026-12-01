@@ -102,35 +102,20 @@ export default function LoginScreen({ onLogin, users, onOpenSettings, isSyncing,
         alignItems: 'center',
         border: '1px solid rgba(226, 232, 240, 0.8)'
       }}>
-        {/* Ícone de Avatar Circular idêntico ao Mockup da Página 1 do PDF */}
-        <div style={{
-          width: '96px',
-          height: '96px',
-          borderRadius: '50%',
-          border: '3px solid #334155',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          marginBottom: '28px',
-          background: '#ffffff',
-          position: 'relative',
-          boxShadow: '0 8px 16px -4px rgba(0,0,0,0.08)'
-        }}>
-          <div style={{
-            width: '64px',
-            height: '64px',
-            borderRadius: '50%',
-            background: '#334155',
-            display: 'flex',
-            alignItems: 'flex-end',
-            justifyContent: 'center',
-            overflow: 'hidden'
-          }}>
-            <svg width="48" height="48" viewBox="0 0 24 24" fill="#ffffff">
-              <path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z" />
-            </svg>
-          </div>
-        </div>
+        {/* Logo Oficial Taresk */}
+        <img
+          src="./logo_taresk.png"
+          alt="Taresk"
+          style={{
+            width: '92px',
+            height: '92px',
+            borderRadius: '22px',
+            objectFit: 'cover',
+            marginBottom: '22px',
+            boxShadow: '0 10px 24px -4px rgba(95, 36, 159, 0.32)',
+            display: 'block'
+          }}
+        />
 
         <h1 style={{
           fontSize: '24px',
