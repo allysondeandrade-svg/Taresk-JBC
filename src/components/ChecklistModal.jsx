@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { 
-  X, Plus, Trash2, ArrowUp, ArrowDown, Edit2, Check, 
+  X, Plus, Trash2, ArrowUp, ArrowDown, Edit2, Check, CheckCheck, RotateCcw,
   Bookmark, FolderOpen, Save, RefreshCw, AlertCircle
 } from 'lucide-react';
 
@@ -132,6 +132,24 @@ export default function ChecklistModal({
   const handleDeleteItem = (e, itemId) => {
     e.stopPropagation();
     const newChecklist = checklist.filter(c => c.id !== itemId);
+    if (onUpdateTaskChecklist) {
+      onUpdateTaskChecklist(task.id, newChecklist);
+    }
+  };
+
+  // Marcar todas as opções do checklist
+  const handleCheckAll = () => {
+    if (checklist.length === 0 || completedCount === totalCount) return;
+    const newChecklist = checklist.map(c => ({ ...c, completed: true }));
+    if (onUpdateTaskChecklist) {
+      onUpdateTaskChecklist(task.id, newChecklist);
+    }
+  };
+
+  // Limpar (desmarcar) todas as opções do checklist
+  const handleClearAll = () => {
+    if (checklist.length === 0 || completedCount === 0) return;
+    const newChecklist = checklist.map(c => ({ ...c, completed: false }));
     if (onUpdateTaskChecklist) {
       onUpdateTaskChecklist(task.id, newChecklist);
     }
@@ -277,10 +295,61 @@ export default function ChecklistModal({
           <h2 style={{ fontSize: '19px', fontWeight: '800', color: '#0f172a', marginBottom: '6px', lineHeight: '1.3' }}>
             {task.title}
           </h2>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
             <span style={{ fontSize: '13px', color: '#64748b' }}>
               Progresso do checklist: <strong>{completedCount} de {totalCount}</strong> concluídos ({progressPercent}%)
             </span>
+
+            {totalCount > 0 && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <button
+                  type="button"
+                  onClick={handleCheckAll}
+                  disabled={completedCount === totalCount}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '4px',
+                    padding: '4px 10px',
+                    borderRadius: '8px',
+                    fontSize: '12px',
+                    fontWeight: '700',
+                    background: completedCount === totalCount ? '#f1f5f9' : '#ecfdf5',
+                    color: completedCount === totalCount ? '#94a3b8' : '#059669',
+                    border: completedCount === totalCount ? '1px solid #e2e8f0' : '1px solid #a7f3d0',
+                    cursor: completedCount === totalCount ? 'default' : 'pointer',
+                    transition: 'all 0.15s ease'
+                  }}
+                  title="Marcar todos os itens do checklist"
+                >
+                  <CheckCheck size={13} />
+                  Marcar todas
+                </button>
+                <button
+                  type="button"
+                  onClick={handleClearAll}
+                  disabled={completedCount === 0}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '4px',
+                    padding: '4px 10px',
+                    borderRadius: '8px',
+                    fontSize: '12px',
+                    fontWeight: '700',
+                    background: completedCount === 0 ? '#f1f5f9' : '#fef2f2',
+                    color: completedCount === 0 ? '#94a3b8' : '#dc2626',
+                    border: completedCount === 0 ? '1px solid #e2e8f0' : '1px solid #fecaca',
+                    cursor: completedCount === 0 ? 'default' : 'pointer',
+                    transition: 'all 0.15s ease'
+                  }}
+                  title="Desmarcar todos os itens do checklist"
+                >
+                  <RotateCcw size={12} />
+                  Limpar todas
+                </button>
+              </div>
+            )}
           </div>
           {/* Barra de progresso */}
           <div style={{
