@@ -30,6 +30,28 @@ export default function DisputesView({
     }, 1500);
   };
 
+  const handleToggleCheck = (item) => {
+    if (!onUpdateDispute) return;
+    onUpdateDispute(item.id, {
+      ...item,
+      checked: !Boolean(item.checked)
+    });
+  };
+
+  const handleDuplicate = (item) => {
+    if (!onAddDispute) return;
+    const now = new Date();
+    const dd = String(now.getDate()).padStart(2, '0');
+    const mm = String(now.getMonth() + 1).padStart(2, '0');
+    const duplicated = {
+      ...item,
+      id: 'disp_' + Date.now(),
+      date: item.date || `${dd}/${mm}`,
+      checked: false
+    };
+    onAddDispute(duplicated);
+  };
+
   const availableMonths = [
     { value: '01', label: 'Janeiro (01)' },
     { value: '02', label: 'Fevereiro (02)' },
@@ -762,26 +784,107 @@ export default function DisputesView({
                       </select>
                     </td>
 
-                    {/* Ações: Editar e Excluir */}
+                    {/* Ações: Checklist, Duplicar, Editar e Excluir */}
                     <td style={{ padding: '10px 8px', textAlign: 'center' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}>
+                        {/* Botão Checklist (fica verde ao marcar) */}
+                        <button
+                          type="button"
+                          onClick={() => handleToggleCheck(item)}
+                          title={item.checked ? "Desmarcar checklist" : "Marcar checklist"}
+                          style={{
+                            width: '30px',
+                            height: '30px',
+                            borderRadius: '8px',
+                            border: item.checked ? '1px solid #16a34a' : '1px solid #e2e8f0',
+                            background: item.checked ? '#10b981' : '#ffffff',
+                            color: item.checked ? '#ffffff' : '#64748b',
+                            cursor: 'pointer',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            boxShadow: item.checked ? '0 2px 6px rgba(16, 185, 129, 0.35)' : 'none',
+                            transition: 'all 0.15s ease'
+                          }}
+                          onMouseEnter={(e) => {
+                            if (!item.checked) {
+                              e.currentTarget.style.background = '#ecfdf5';
+                              e.currentTarget.style.borderColor = '#a7f3d0';
+                              e.currentTarget.style.color = '#059669';
+                            }
+                          }}
+                          onMouseLeave={(e) => {
+                            if (!item.checked) {
+                              e.currentTarget.style.background = '#ffffff';
+                              e.currentTarget.style.borderColor = '#e2e8f0';
+                              e.currentTarget.style.color = '#64748b';
+                            }
+                          }}
+                        >
+                          <Check size={14} strokeWidth={item.checked ? 3 : 2.2} />
+                        </button>
+
+                        {/* Botão Duplicar (cinza igual ao lápis de editar) */}
+                        <button
+                          type="button"
+                          onClick={() => handleDuplicate(item)}
+                          title="Duplicar disputa"
+                          style={{
+                            width: '30px',
+                            height: '30px',
+                            borderRadius: '8px',
+                            border: '1px solid #e2e8f0',
+                            background: '#ffffff',
+                            color: '#64748b',
+                            cursor: 'pointer',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            transition: 'all 0.15s ease'
+                          }}
+                          onMouseEnter={(e) => {
+                            e.currentTarget.style.background = '#ede9fe';
+                            e.currentTarget.style.color = '#6d28d9';
+                          }}
+                          onMouseLeave={(e) => {
+                            e.currentTarget.style.background = '#ffffff';
+                            e.currentTarget.style.color = '#64748b';
+                          }}
+                        >
+                          <Copy size={14} />
+                        </button>
+
+                        {/* Botão Editar */}
                         <button
                           type="button"
                           onClick={() => handleOpenEdit(item)}
                           title="Editar disputa"
                           style={{
-                            background: 'transparent',
-                            border: 'none',
-                            cursor: 'pointer',
+                            width: '30px',
+                            height: '30px',
+                            borderRadius: '8px',
+                            border: '1px solid #e2e8f0',
+                            background: '#ffffff',
                             color: '#64748b',
-                            padding: '4px',
-                            borderRadius: '4px'
+                            cursor: 'pointer',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            transition: 'all 0.15s ease'
                           }}
-                          onMouseEnter={(e) => { e.currentTarget.style.color = '#5925dc'; }}
-                          onMouseLeave={(e) => { e.currentTarget.style.color = '#64748b'; }}
+                          onMouseEnter={(e) => {
+                            e.currentTarget.style.background = '#ede9fe';
+                            e.currentTarget.style.color = '#6d28d9';
+                          }}
+                          onMouseLeave={(e) => {
+                            e.currentTarget.style.background = '#ffffff';
+                            e.currentTarget.style.color = '#64748b';
+                          }}
                         >
-                          <Edit2 size={15} />
+                          <Edit2 size={14} />
                         </button>
+
+                        {/* Botão Excluir */}
                         <button
                           type="button"
                           onClick={() => {
@@ -791,15 +894,28 @@ export default function DisputesView({
                           }}
                           title="Excluir disputa"
                           style={{
-                            background: 'transparent',
-                            border: 'none',
-                            cursor: 'pointer',
+                            width: '30px',
+                            height: '30px',
+                            borderRadius: '8px',
+                            border: '1px solid #fee2e2',
+                            background: '#fff5f5',
                             color: '#ef4444',
-                            padding: '4px',
-                            borderRadius: '4px'
+                            cursor: 'pointer',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            transition: 'all 0.15s ease'
+                          }}
+                          onMouseEnter={(e) => {
+                            e.currentTarget.style.background = '#ef4444';
+                            e.currentTarget.style.color = '#ffffff';
+                          }}
+                          onMouseLeave={(e) => {
+                            e.currentTarget.style.background = '#fff5f5';
+                            e.currentTarget.style.color = '#ef4444';
                           }}
                         >
-                          <Trash2 size={15} />
+                          <Trash2 size={14} />
                         </button>
                       </div>
                     </td>

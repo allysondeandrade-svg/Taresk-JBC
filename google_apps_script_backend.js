@@ -2015,6 +2015,7 @@ function getAnnotationsDataAsJson() {
   const idxPedido = headers.findIndex(h => h.includes('ped'));
   const idxDescricao = headers.findIndex(h => h.includes('desc') || h.includes('obs'));
   const idxValor = headers.findIndex(h => h.includes('val') || h.includes('preco') || h.includes('preço'));
+  const idxCheck = headers.findIndex(h => h === 'check' || h.includes('check') || h.includes('conclu'));
 
   return rows.map((r, index) => {
     let rawDate = idxData !== -1 ? r[idxData] : '';
@@ -2074,7 +2075,14 @@ function getAnnotationsDataAsJson() {
       }
     }
 
-    return {
+    let rawCheckVal = idxCheck !== -1 ? r[idxCheck] : undefined;
+    let checkedBool = undefined;
+    if (idxCheck !== -1) {
+      const cs = String(rawCheckVal === null || rawCheckVal === undefined ? '' : rawCheckVal).trim().toLowerCase();
+      checkedBool = rawCheckVal === true || cs === 'true' || cs === 'sim' || cs === 'ok' || cs === '1' || cs === 'x';
+    }
+
+    const annotObj = {
       id: formattedId,
       date: formattedDate,
       dateTime: fullDateTime || formattedDate,
@@ -2092,6 +2100,10 @@ function getAnnotationsDataAsJson() {
       value: valStr,
       valor: valStr
     };
+    if (checkedBool !== undefined) {
+      annotObj.checked = checkedBool;
+    }
+    return annotObj;
   });
 }
 
@@ -2178,6 +2190,15 @@ function saveAnnotationRecord(annotationData) {
   const idxPedido = headers.findIndex(h => h.includes('ped'));
   const idxDescricao = headers.findIndex(h => h.includes('desc') || h.includes('obs'));
   const idxValor = headers.findIndex(h => h.includes('val') || h.includes('preco') || h.includes('preço'));
+  let idxCheck = headers.findIndex(h => h === 'check' || h.includes('check') || h.includes('conclu'));
+  if (idxCheck === -1 && typeof annotationData.checked === 'boolean') {
+    const newColIdx = Math.max(headers.length, 8);
+    sheet.getRange(1, newColIdx + 1).setValue('Check');
+    styleHeader(sheet);
+    headers.push('check');
+    idxCheck = newColIdx;
+  }
+  const checkStr = annotationData.checked ? 'Sim' : '';
 
   if (rowIndex > 0) {
     if (idxId !== -1) sheet.getRange(rowIndex, idxId + 1).setValue(finalId);
@@ -2188,10 +2209,11 @@ function saveAnnotationRecord(annotationData) {
     if (idxPedido !== -1) sheet.getRange(rowIndex, idxPedido + 1).setValue(orderNumber);
     if (idxDescricao !== -1) sheet.getRange(rowIndex, idxDescricao + 1).setValue(description);
     if (idxValor !== -1) sheet.getRange(rowIndex, idxValor + 1).setValue(value);
+    if (idxCheck !== -1 && typeof annotationData.checked === 'boolean') sheet.getRange(rowIndex, idxCheck + 1).setValue(checkStr);
   } else {
     let newRow = [];
     if (headers.length > 0) {
-      newRow = new Array(headers.length).fill('');
+      newRow = new Array(Math.max(headers.length, idxCheck + 1)).fill('');
       if (idxId !== -1) newRow[idxId] = finalId;
       if (idxData !== -1) newRow[idxData] = dateStr;
       if (idxMarcador !== -1) newRow[idxMarcador] = marcador;
@@ -2200,8 +2222,9 @@ function saveAnnotationRecord(annotationData) {
       if (idxPedido !== -1) newRow[idxPedido] = orderNumber;
       if (idxDescricao !== -1) newRow[idxDescricao] = description;
       if (idxValor !== -1) newRow[idxValor] = value;
+      if (idxCheck !== -1) newRow[idxCheck] = checkStr;
     } else {
-      newRow = [finalId, dateStr, marcador, platform, sku, orderNumber, description, value];
+      newRow = [finalId, dateStr, marcador, platform, sku, orderNumber, description, value, checkStr];
     }
     sheet.appendRow(newRow);
   }
@@ -2252,6 +2275,7 @@ function getDisputesDataAsJson() {
   const idxObs = headers.findIndex(h => h.includes('obs'));
   const idxDev = headers.findIndex(h => h.includes('devol'));
   const idxSit = headers.findIndex(h => h.includes('situa'));
+  const idxCheck = headers.findIndex(h => h === 'check' || h.includes('check') || h.includes('conclu'));
 
   return rows.map((r, index) => {
     let rawDate = idxData !== -1 ? r[idxData] : '';
@@ -2264,7 +2288,7 @@ function getDisputesDataAsJson() {
       formattedDate = String(rawDate || '').trim();
     }
 
-    return {
+    const dispObj = {
       id: idxId !== -1 && r[idxId] ? String(r[idxId]).trim() : ('disp_' + (index + 1)),
       platform: idxPlat !== -1 ? String(r[idxPlat] || '').trim() : 'SH',
       date: formattedDate,
@@ -2275,6 +2299,12 @@ function getDisputesDataAsJson() {
       returnCode: idxDev !== -1 ? String(r[idxDev] || '').trim() : '',
       status: idxSit !== -1 && r[idxSit] ? String(r[idxSit] || '').trim() : 'Em Disputa'
     };
+    if (idxCheck !== -1) {
+      const rawC = r[idxCheck];
+      const cs = String(rawC === null || rawC === undefined ? '' : rawC).trim().toLowerCase();
+      dispObj.checked = rawC === true || cs === 'true' || cs === 'sim' || cs === 'ok' || cs === '1' || cs === 'x';
+    }
+    return dispObj;
   });
 }
 
@@ -2283,13 +2313,21 @@ function upsertDisputeRecord(dispute) {
   let sheet = ss.getSheetByName(SHEETS.DISPUTES) || ss.getSheetByName('Disputa');
   if (!sheet) {
     sheet = ss.insertSheet(SHEETS.DISPUTES);
-    sheet.appendRow(['ID', 'Plataforma', 'Data', 'Produto', 'Pedido', 'Descrição', 'Observação', 'Devolução', 'Situação']);
+    sheet.appendRow(['ID', 'Plataforma', 'Data', 'Produto', 'Pedido', 'Descrição', 'Observação', 'Devolução', 'Situação', 'Check']);
     styleHeader(sheet);
   }
 
   const values = sheet.getDataRange().getValues();
   const headers = values[0].map(h => String(h).toLowerCase().trim());
   const idxId = headers.indexOf('id');
+  let idxCheck = headers.findIndex(h => h === 'check' || h.includes('check') || h.includes('conclu'));
+  if (idxCheck === -1 && typeof dispute.checked === 'boolean') {
+    const newColIdx = Math.max(headers.length, 9);
+    sheet.getRange(1, newColIdx + 1).setValue('Check');
+    styleHeader(sheet);
+    headers.push('check');
+    idxCheck = newColIdx;
+  }
   const targetId = dispute.id ? String(dispute.id).trim() : '';
 
   let rowIndex = -1;
@@ -2305,6 +2343,7 @@ function upsertDisputeRecord(dispute) {
 
   const hasIdCol = idxId !== -1;
   const finalId = targetId || (hasIdCol ? getNextFormattedId([SHEETS.DISPUTES, 'Disputa']) : '');
+  const checkStr = dispute.checked ? 'Sim' : '';
 
   const rowData = [
     dispute.platform || 'SH',
@@ -2318,6 +2357,10 @@ function upsertDisputeRecord(dispute) {
   ];
 
   const fullRow = hasIdCol ? [finalId, ...rowData] : rowData;
+  if (idxCheck !== -1) {
+    while (fullRow.length <= idxCheck) fullRow.push('');
+    fullRow[idxCheck] = checkStr;
+  }
 
   if (rowIndex > 0) {
     sheet.getRange(rowIndex, 1, 1, fullRow.length).setValues([fullRow]);

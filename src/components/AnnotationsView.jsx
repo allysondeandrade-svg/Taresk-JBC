@@ -368,10 +368,21 @@ export default function AnnotationsView({
       ...item,
       id: newId,
       date: getTodayFormatted(),
+      checked: false,
       usuario: currentUser?.name || item.usuario || 'Allyson'
     };
     if (onAddAnnotation) {
       await onAddAnnotation(duplicated);
+    }
+  };
+
+  const handleToggleCheck = async (item) => {
+    const nextChecked = !Boolean(item.checked);
+    if (onUpdateAnnotation) {
+      await onUpdateAnnotation(item.id, {
+        ...item,
+        checked: nextChecked
+      });
     }
   };
 
@@ -1256,9 +1267,9 @@ export default function AnnotationsView({
                           {item.value || item.valor || '-'}
                         </td>
 
-                        {/* Ações: Olho (Mobile), Duplicar, Editar e Excluir */}
+                        {/* Ações: Olho (Mobile), Checklist, Duplicar, Editar e Excluir */}
                         <td style={{ padding: isMobileScreen ? '12px 10px' : '14px 16px', textAlign: 'center' }}>
-                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: isMobileScreen ? '4px' : '8px' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: isMobileScreen ? '4px' : '6px' }}>
                             {/* Botão Olho para ver / esconder o restante das informações no mobile */}
                             {isMobileScreen && (
                               <button
@@ -1283,16 +1294,54 @@ export default function AnnotationsView({
                               </button>
                             )}
 
+                            {/* Botão Checklist (fica verde ao marcar) */}
                             <button
+                              type="button"
+                              onClick={() => handleToggleCheck(item)}
+                              title={item.checked ? "Desmarcar checklist" : "Marcar checklist"}
+                              style={{
+                                width: isMobileScreen ? '30px' : '32px',
+                                height: isMobileScreen ? '30px' : '32px',
+                                borderRadius: '8px',
+                                border: item.checked ? '1px solid #16a34a' : '1px solid #e2e8f0',
+                                background: item.checked ? '#10b981' : '#ffffff',
+                                color: item.checked ? '#ffffff' : '#64748b',
+                                cursor: 'pointer',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                boxShadow: item.checked ? '0 2px 6px rgba(16, 185, 129, 0.35)' : 'none',
+                                transition: 'all 0.15s ease'
+                              }}
+                              onMouseEnter={(e) => {
+                                if (!item.checked) {
+                                  e.currentTarget.style.background = '#ecfdf5';
+                                  e.currentTarget.style.borderColor = '#a7f3d0';
+                                  e.currentTarget.style.color = '#059669';
+                                }
+                              }}
+                              onMouseLeave={(e) => {
+                                if (!item.checked) {
+                                  e.currentTarget.style.background = '#ffffff';
+                                  e.currentTarget.style.borderColor = '#e2e8f0';
+                                  e.currentTarget.style.color = '#64748b';
+                                }
+                              }}
+                            >
+                              <Check size={14} strokeWidth={item.checked ? 3 : 2.2} />
+                            </button>
+
+                            <button
+                              type="button"
                               onClick={() => handleDuplicate(item)}
                               title="Duplicar anotação"
                               style={{
                                 width: isMobileScreen ? '30px' : '32px',
                                 height: isMobileScreen ? '30px' : '32px',
                                 borderRadius: '8px',
-                                border: '1px solid #d1fae5',
-                                background: '#ecfdf5',
-                                color: '#059669',
+                                border: '1px solid #e2e8f0',
+                                background: '#ffffff',
+                                color: '#64748b',
                                 cursor: 'pointer',
                                 display: 'flex',
                                 alignItems: 'center',
@@ -1300,12 +1349,12 @@ export default function AnnotationsView({
                                 transition: 'all 0.15s ease'
                               }}
                               onMouseEnter={(e) => {
-                                e.currentTarget.style.background = '#059669';
-                                e.currentTarget.style.color = '#ffffff';
+                                e.currentTarget.style.background = '#ede9fe';
+                                e.currentTarget.style.color = '#6d28d9';
                               }}
                               onMouseLeave={(e) => {
-                                e.currentTarget.style.background = '#ecfdf5';
-                                e.currentTarget.style.color = '#059669';
+                                e.currentTarget.style.background = '#ffffff';
+                                e.currentTarget.style.color = '#64748b';
                               }}
                             >
                               <Copy size={14} />

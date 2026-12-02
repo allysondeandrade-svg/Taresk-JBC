@@ -533,10 +533,30 @@ export default function App() {
           setChecklistTemplates(data.checklistTemplates);
         }
         if (Array.isArray(data.disputes)) {
-          setDisputes(data.disputes);
+          let localDisputeChecks = {};
+          try {
+            localDisputeChecks = JSON.parse(localStorage.getItem('taresk_disputes_checked') || '{}');
+          } catch { }
+          const mergedDisputes = data.disputes.map(d => {
+            const idKey = String(d.id || '');
+            const hasSheetCheck = typeof d.checked === 'boolean';
+            const checkedVal = hasSheetCheck ? d.checked : Boolean(localDisputeChecks[idKey]);
+            return { ...d, checked: checkedVal };
+          });
+          setDisputes(mergedDisputes);
         }
         if (Array.isArray(data.annotations)) {
-          setAnnotations(data.annotations);
+          let localAnnotChecks = {};
+          try {
+            localAnnotChecks = JSON.parse(localStorage.getItem('taresk_annotations_checked') || '{}');
+          } catch { }
+          const mergedAnnotations = data.annotations.map(a => {
+            const idKey = String(a.id || '');
+            const hasSheetCheck = typeof a.checked === 'boolean';
+            const checkedVal = hasSheetCheck ? a.checked : Boolean(localAnnotChecks[idKey]);
+            return { ...a, checked: checkedVal };
+          });
+          setAnnotations(mergedAnnotations);
         }
         if (Array.isArray(data.bills)) {
           // Deduplica por id e preserva qualquer conta recente
@@ -1114,6 +1134,13 @@ export default function App() {
   };
 
   const handleUpdateAnnotation = async (id, updatedFields) => {
+    if (typeof updatedFields?.checked === 'boolean') {
+      try {
+        const saved = JSON.parse(localStorage.getItem('taresk_annotations_checked') || '{}');
+        saved[String(id)] = updatedFields.checked;
+        localStorage.setItem('taresk_annotations_checked', JSON.stringify(saved));
+      } catch { }
+    }
     setAnnotations(prev => {
       const updated = prev.map(a => String(a.id) === String(id) ? { ...a, ...updatedFields } : a);
       const target = updated.find(a => String(a.id) === String(id));
@@ -1134,9 +1161,16 @@ export default function App() {
   };
 
   const handleUpdateDispute = async (id, updatedFields) => {
+    if (typeof updatedFields?.checked === 'boolean') {
+      try {
+        const saved = JSON.parse(localStorage.getItem('taresk_disputes_checked') || '{}');
+        saved[String(id)] = updatedFields.checked;
+        localStorage.setItem('taresk_disputes_checked', JSON.stringify(saved));
+      } catch { }
+    }
     setDisputes(prev => {
-      const updated = prev.map(d => d.id === id ? { ...d, ...updatedFields } : d);
-      const target = updated.find(d => d.id === id);
+      const updated = prev.map(d => String(d.id) === String(id) ? { ...d, ...updatedFields } : d);
+      const target = updated.find(d => String(d.id) === String(id));
       if (target) SheetsApi.syncDispute(target);
       return updated;
     });
