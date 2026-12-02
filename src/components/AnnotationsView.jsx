@@ -875,7 +875,43 @@ export default function AnnotationsView({
                   Valor
                 </th>
                 <th style={{ padding: isMobileScreen ? '12px 10px' : '14px 16px', fontSize: '13px', fontWeight: '700', color: '#64748b', textAlign: 'center', whiteSpace: 'nowrap' }}>
-                  Ações
+                  <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}>
+                    {filteredList.length > 0 && (() => {
+                      const allFilteredChecked = filteredList.every(item => Boolean(item.checked));
+                      return (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (!onUpdateAnnotation) return;
+                            const targetChecked = !allFilteredChecked;
+                            filteredList.forEach(item => {
+                              if (Boolean(item.checked) !== targetChecked) {
+                                onUpdateAnnotation(item.id, { ...item, checked: targetChecked });
+                              }
+                            });
+                          }}
+                          title={allFilteredChecked ? `Desmarcar todos (${filteredList.length} exibidos)` : `Marcar todos (${filteredList.length} exibidos)`}
+                          style={{
+                            width: '24px',
+                            height: '24px',
+                            borderRadius: '6px',
+                            border: allFilteredChecked ? '1px solid #16a34a' : '1px solid #cbd5e1',
+                            background: allFilteredChecked ? '#10b981' : '#ffffff',
+                            color: allFilteredChecked ? '#ffffff' : '#64748b',
+                            cursor: 'pointer',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            boxShadow: allFilteredChecked ? '0 1px 4px rgba(16, 185, 129, 0.35)' : 'none',
+                            transition: 'all 0.15s ease'
+                          }}
+                        >
+                          <Check size={13} strokeWidth={allFilteredChecked ? 3 : 2.2} />
+                        </button>
+                      );
+                    })()}
+                    <span>Ações</span>
+                  </div>
                 </th>
               </tr>
             </thead>
