@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { X, Check } from 'lucide-react';
+import { X, Check, Plus, Trash2 } from 'lucide-react';
 
 // Helper de formatação de moeda R$ xx,yy
 function formatCurrencyInput(val) {
@@ -123,6 +123,29 @@ export const ANNOTATION_TYPES = [
         <path d="m18 14-6 6" />
       </svg>
     )
+  },
+  {
+    id: 'entrada',
+    label: 'Entrada',
+    svg: (
+      <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M12 3v12" />
+        <path d="m8 11 4 4 4-4" />
+        <path d="M8 5H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-4" />
+      </svg>
+    )
+  },
+  {
+    id: 'transferencia',
+    label: 'Transferência',
+    svg: (
+      <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="m17 2 4 4-4 4" />
+        <path d="M3 11v-1a4 4 0 0 1 4-4h14" />
+        <path d="m7 22-4-4 4-4" />
+        <path d="M21 13v1a4 4 0 0 1-4 4H3" />
+      </svg>
+    )
   }
 ];
 
@@ -138,6 +161,7 @@ export default function AnnotationModal({
   const [selectedDate, setSelectedDate] = useState(() => getTodayIso());
   const [selectedPlatform, setSelectedPlatform] = useState('');
   const [sku, setSku] = useState('');
+  const [skuItems, setSkuItems] = useState([{ sku: '', qtd: '' }]);
   const [pedido, setPedido] = useState('');
   const [descricao, setDescricao] = useState('');
   const [valor, setValor] = useState('');
@@ -149,12 +173,26 @@ export default function AnnotationModal({
   // Regras de exibição de campos por marcador:
   // - Entrega Local: Valor
   // - Retira Fábrica e Gasto Pontual: Descrição e Valor
+  // - Entrada e Transferência: Múltiplos SKUs + Qtd e Descrição (sem Plataforma, Pedido ou Valor)
   // - Envio Próprio, Prejuízo e Anotação: Plataforma, SKU, Pedido, Descrição e Valor
+  const isMultiSkuType = selectedType === 'entrada' || selectedType === 'transferencia';
   const showPlatform = selectedType === 'envio_proprio' || selectedType === 'prejuizo' || selectedType === 'anotacao';
   const showSku = selectedType === 'envio_proprio' || selectedType === 'prejuizo' || selectedType === 'anotacao';
   const showPedido = selectedType === 'envio_proprio' || selectedType === 'prejuizo' || selectedType === 'anotacao';
   const showDescricao = selectedType !== 'entrega_local'; // Todos exceto Entrega Local
-  const showValor = true; // Disponível em todos os modelos incluindo Anotação (modelo de prejuízo)
+  const showValor = !isMultiSkuType; // Disponível em todos exceto Entrada e Transferência
+
+  const handleAddSkuItem = () => {
+    setSkuItems(prev => [...prev, { sku: '', qtd: '' }]);
+  };
+
+  const handleRemoveSkuItem = (idx) => {
+    setSkuItems(prev => (prev.length > 1 ? prev.filter((_, i) => i !== idx) : prev));
+  };
+
+  const handleChangeSkuItem = (idx, field, val) => {
+    setSkuItems(prev => prev.map((item, i) => (i === idx ? { ...item, [field]: val } : item)));
+  };
 
   const handleSelectType = (id) => {
     setSelectedType(id);
@@ -185,6 +223,17 @@ export default function AnnotationModal({
       return getTodayFormatted();
     })();
 
+    const formattedMultiSku = isMultiSkuType
+      ? skuItems
+          .filter(item => item.sku && item.sku.trim())
+          .map(item => {
+            const s = item.sku.trim();
+            const q = String(item.qtd || '').trim();
+            return q ? `${s} - ${q}` : s;
+          })
+          .join(', ')
+      : '';
+
     const payload = {
       id: randomId,
       date: dateSimple,
@@ -195,7 +244,7 @@ export default function AnnotationModal({
       type: marcadorLabel,
       platform: platValue,
       plataforma: platValue,
-      sku: showSku ? sku.trim() : '',
+      sku: isMultiSkuType ? formattedMultiSku : (showSku ? sku.trim() : ''),
       pedido: showPedido ? pedido.trim() : '',
       orderNumber: showPedido ? pedido.trim() : '',
       descricao: showDescricao ? descricao.trim() : '',
@@ -219,6 +268,7 @@ export default function AnnotationModal({
         setValor('');
         setSelectedPlatform('');
         setSku('');
+        setSkuItems([{ sku: '', qtd: '' }]);
         setPedido('');
         setDescricao('');
         setSelectedType('entrega_local');
@@ -254,7 +304,9 @@ export default function AnnotationModal({
         style={{
           background: '#ffffff',
           width: '100%',
-          maxWidth: '430px',
+          maxWidth: '460px',
+          maxHeight: '92vh',
+          overflowY: 'auto',
           borderRadius: '28px',
           boxShadow: '0 25px 50px -12px rgba(91, 33, 182, 0.25)',
           display: 'flex',
@@ -307,14 +359,14 @@ export default function AnnotationModal({
           </button>
         </div>
 
-        {/* Grade com os 6 Ícones oficiais: 2 Linhas com 3 Ícones cada */}
+        {/* Grade com os 8 Ícones oficiais: 2 Linhas com 4 Ícones cada */}
         <div
           style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(3, 1fr)',
-            columnGap: '12px',
-            rowGap: '16px',
-            marginBottom: '26px',
+            gridTemplateColumns: 'repeat(4, 1fr)',
+            columnGap: '8px',
+            rowGap: '14px',
+            marginBottom: '22px',
             justifyItems: 'center',
             alignItems: 'start',
             width: '100%'
@@ -468,6 +520,124 @@ export default function AnnotationModal({
                   </>
                 )}
               </select>
+            </div>
+          )}
+
+          {/* Campo: Múltiplos SKUs + Quantidade (Entrada e Transferência) */}
+          {isMultiSkuType && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <label
+                  style={{
+                    fontSize: '15px',
+                    fontWeight: '800',
+                    color: '#0f172a',
+                    letterSpacing: '-0.3px'
+                  }}
+                >
+                  SKUs e Quantidades
+                </label>
+                <button
+                  type="button"
+                  onClick={handleAddSkuItem}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '4px',
+                    padding: '5px 10px',
+                    borderRadius: '8px',
+                    border: '1px solid #ddd6fe',
+                    background: '#f5f3ff',
+                    color: '#6d28d9',
+                    fontSize: '12px',
+                    fontWeight: '800',
+                    cursor: 'pointer'
+                  }}
+                >
+                  <Plus size={14} strokeWidth={2.5} />
+                  <span>Adicionar SKU</span>
+                </button>
+              </div>
+
+              {products && products.length > 0 && (
+                <datalist id="annotation-multi-sku-list">
+                  {products.map((p) => (
+                    <option key={p.id} value={p.sku}>
+                      {p.sku} {p.title ? `- ${p.title}` : ''}
+                    </option>
+                  ))}
+                </datalist>
+              )}
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                {skuItems.map((item, idx) => (
+                  <div key={idx} style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <input
+                      type="text"
+                      list={products && products.length > 0 ? 'annotation-multi-sku-list' : undefined}
+                      value={item.sku}
+                      onChange={(e) => handleChangeSkuItem(idx, 'sku', e.target.value)}
+                      placeholder="SKU (ex: Band G)"
+                      style={{
+                        flex: 1,
+                        height: '40px',
+                        borderRadius: '10px',
+                        border: '1.5px solid #cbd5e1',
+                        padding: '0 10px',
+                        fontSize: '14px',
+                        fontWeight: '700',
+                        color: '#0f172a',
+                        outline: 'none',
+                        boxSizing: 'border-box',
+                        background: '#ffffff'
+                      }}
+                    />
+                    <input
+                      type="number"
+                      min="1"
+                      value={item.qtd}
+                      onChange={(e) => handleChangeSkuItem(idx, 'qtd', e.target.value)}
+                      placeholder="Qtd"
+                      style={{
+                        width: '78px',
+                        height: '40px',
+                        borderRadius: '10px',
+                        border: '1.5px solid #cbd5e1',
+                        padding: '0 10px',
+                        fontSize: '14px',
+                        fontWeight: '700',
+                        color: '#0f172a',
+                        outline: 'none',
+                        boxSizing: 'border-box',
+                        background: '#ffffff',
+                        textAlign: 'center'
+                      }}
+                    />
+                    {skuItems.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveSkuItem(idx)}
+                        title="Remover SKU"
+                        style={{
+                          width: '34px',
+                          height: '34px',
+                          borderRadius: '8px',
+                          border: '1px solid #fecaca',
+                          background: '#fef2f2',
+                          color: '#dc2626',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          cursor: 'pointer',
+                          flexShrink: 0
+                        }}
+                      >
+                        <Trash2 size={15} />
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
             </div>
           )}
 
