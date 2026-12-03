@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { Search, Calculator, DollarSign, ArrowRight, Info, AlertTriangle, TrendingUp, Box, Scale, Layers, Truck } from 'lucide-react';
 import ShopeeKitsModal from './ShopeeKitsModal';
+import MercadoLivreKitsModal from './MercadoLivreKitsModal';
+import AmazonKitsModal from './AmazonKitsModal';
 import FreteProprioModal from './FreteProprioModal';
 import PlatformFreightTableModal from './PlatformFreightTableModal';
 import ProductSearchAutocomplete from './ProductSearchAutocomplete';
@@ -59,6 +61,8 @@ export default function PricingView({ products = [] }) {
   // Tipo de anúncio no Mercado Livre: 'classico' ou 'premium'
   const [mlListingType, setMlListingType] = useState('premium');
   const [isKitsModalOpen, setIsKitsModalOpen] = useState(false);
+  const [isMlKitsModalOpen, setIsMlKitsModalOpen] = useState(false);
+  const [isAmazonKitsModalOpen, setIsAmazonKitsModalOpen] = useState(false);
   const [isFreteProprioModalOpen, setIsFreteProprioModalOpen] = useState(false);
   const [activeTableModal, setActiveTableModal] = useState(null); // 'shopee', 'mercadoLivre', 'amazon', 'magalu'
 
@@ -362,6 +366,58 @@ export default function PricingView({ products = [] }) {
           <span>Precificadora de Kits Shopee</span>
         </button>
 
+        {/* Botão Precificadora de Kits Mercado Livre */}
+        <button
+          type="button"
+          onClick={() => setIsMlKitsModalOpen(true)}
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '8px',
+            padding: '10px 18px',
+            borderRadius: '12px',
+            border: '1px solid #eab308',
+            background: '#ffe600',
+            color: '#0f172a',
+            fontWeight: '800',
+            fontSize: '13px',
+            cursor: 'pointer',
+            boxShadow: '0 3px 10px rgba(234, 179, 8, 0.3)',
+            transition: 'all 0.15s ease'
+          }}
+          onMouseEnter={(e) => { e.currentTarget.style.transform = 'translateY(-1px)'; e.currentTarget.style.background = '#facc15'; }}
+          onMouseLeave={(e) => { e.currentTarget.style.transform = 'translateY(0)'; e.currentTarget.style.background = '#ffe600'; }}
+        >
+          <Layers size={16} />
+          <span>Precificadora de Kits Mercado Livre</span>
+        </button>
+
+        {/* Botão Precificadora de Kits Amazon */}
+        <button
+          type="button"
+          onClick={() => setIsAmazonKitsModalOpen(true)}
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '8px',
+            padding: '10px 18px',
+            borderRadius: '12px',
+            border: 'none',
+            background: '#131921',
+            color: '#ffffff',
+            fontWeight: '800',
+            fontSize: '13px',
+            cursor: 'pointer',
+            boxShadow: '0 3px 10px rgba(19, 25, 33, 0.3)',
+            transition: 'all 0.15s ease'
+          }}
+          onMouseEnter={(e) => { e.currentTarget.style.transform = 'translateY(-1px)'; e.currentTarget.style.background = '#232f3e'; }}
+          onMouseLeave={(e) => { e.currentTarget.style.transform = 'translateY(0)'; e.currentTarget.style.background = '#131921'; }}
+        >
+          <Layers size={16} color="#ff9900" />
+          <span>Precificadora de Kits Amazon</span>
+        </button>
+
         {/* Botão Frete Próprio */}
         <button
           type="button"
@@ -481,6 +537,22 @@ export default function PricingView({ products = [] }) {
       <ShopeeKitsModal
         isOpen={isKitsModalOpen}
         onClose={() => setIsKitsModalOpen(false)}
+        products={products}
+        initialProduct={selectedProduct}
+      />
+
+      {/* Modal Popup da Precificadora de Kits Mercado Livre */}
+      <MercadoLivreKitsModal
+        isOpen={isMlKitsModalOpen}
+        onClose={() => setIsMlKitsModalOpen(false)}
+        products={products}
+        initialProduct={selectedProduct}
+      />
+
+      {/* Modal Popup da Precificadora de Kits Amazon */}
+      <AmazonKitsModal
+        isOpen={isAmazonKitsModalOpen}
+        onClose={() => setIsAmazonKitsModalOpen(false)}
         products={products}
         initialProduct={selectedProduct}
       />
