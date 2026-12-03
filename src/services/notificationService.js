@@ -198,8 +198,8 @@ export const NotificationService = {
         if (registration && registration.showNotification) {
           registration.showNotification(title, {
             body: body,
-            icon: '/Taresk-JBC/icon.svg',
-            badge: '/Taresk-JBC/icon.svg',
+            icon: '/Taresk-JBC/icon-192.png?v=4',
+            badge: '/Taresk-JBC/icon-192.png?v=4',
             vibrate: [200, 100, 200],
             tag: 'taresk-notif-' + Date.now(),
             renotify: true
@@ -214,7 +214,7 @@ export const NotificationService = {
     try {
       new Notification(title, {
         body: body,
-        icon: '/Taresk-JBC/icon.svg'
+        icon: '/Taresk-JBC/icon-192.png?v=4'
       });
     } catch (e) {
       console.warn('Erro ao disparar notificação clássica:', e);
@@ -403,29 +403,6 @@ export const NotificationService = {
         String(bill.categoria || bill.billType || bill.tipo || '').toLowerCase() === 'mensal' ||
         String(bill.categoria || bill.billType || bill.tipo || '').toLowerCase().includes('cart');
 
-      // 1. Checa se já está paga no mês corrente
-      let isPaidThisMonth = false;
-      if (!isRecurring) {
-        isPaidThisMonth = bill.status === 'paid';
-      } else {
-        const monthKey = `${currentYear}_${currentMonth}`;
-        if (bill.paidMonths && typeof bill.paidMonths === 'object') {
-          if (Array.isArray(bill.paidMonths)) {
-            isPaidThisMonth = bill.paidMonths.includes(monthKey);
-          } else if (bill.paidMonths[monthKey] !== undefined) {
-            isPaidThisMonth = Boolean(bill.paidMonths[monthKey]);
-          }
-        } else {
-          const origYear = parseInt(bill.year, 10) || currentYear;
-          const origMonth = parseInt(bill.month, 10) || currentMonth;
-          if (currentYear === origYear && currentMonth === origMonth) {
-            isPaidThisMonth = bill.status === 'paid';
-          }
-        }
-      }
-
-      if (isPaidThisMonth) return; // Conta já paga neste mês: ignorar
-
       // Determina a data de vencimento exata da conta para comparação
       let billDate;
       if (isRecurring) {
@@ -446,6 +423,67 @@ export const NotificationService = {
         const bYear = parseInt(bill.year, 10) || currentYear;
         billDate = new Date(bYear, bMonth - 1, bDay, 0, 0, 0, 0);
       }
+
+      // Checa se a conta JÁ ESTÁ PAGA para o mês/ano da data de vencimento avaliada (nunca notifica conta paga)
+      const statusLower = String(bill.status || '').toLowerCase().trim();
+      const isStatusPaid =
+        statusLower === 'paid' ||
+        statusLower === 'pago' ||
+        statusLower === 'paga' ||
+        statusLower === 'quitado' ||
+        statusLower === 'quitada' ||
+        statusLower === 'concluido' ||
+        statusLower === 'concluído';
+
+      const targetYear = billDate.getFullYear();
+      const targetMonth = billDate.getMonth() + 1;
+      const targetMonthPad = String(targetMonth).padStart(2, '0');
+      const monthKeys = [
+        `${targetYear}_${targetMonth}`,
+        `${targetYear}_${targetMonthPad}`,
+        `${targetYear}-${targetMonth}`,
+        `${targetYear}-${targetMonthPad}`,
+        `${targetMonthPad}/${targetYear}`
+      ];
+
+      let parsedPaidMonths = bill.paidMonths;
+      if (typeof parsedPaidMonths === 'string' && parsedPaidMonths.trim()) {
+        try {
+          parsedPaidMonths = JSON.parse(parsedPaidMonths);
+        } catch {
+          parsedPaidMonths = null;
+        }
+      }
+
+      let isPaidThisMonth = false;
+      if (!isRecurring) {
+        isPaidThisMonth = isStatusPaid;
+      } else {
+        let foundExplicitMonthEntry = false;
+        if (parsedPaidMonths && typeof parsedPaidMonths === 'object') {
+          if (Array.isArray(parsedPaidMonths)) {
+            isPaidThisMonth = monthKeys.some(k => parsedPaidMonths.includes(k));
+            foundExplicitMonthEntry = isPaidThisMonth;
+          } else {
+            for (const k of monthKeys) {
+              if (parsedPaidMonths[k] !== undefined) {
+                isPaidThisMonth = Boolean(parsedPaidMonths[k]);
+                foundExplicitMonthEntry = true;
+                break;
+              }
+            }
+          }
+        }
+        if (!foundExplicitMonthEntry && isStatusPaid) {
+          const origYear = parseInt(bill.year, 10) || targetYear;
+          const origMonth = parseInt(bill.month, 10) || targetMonth;
+          if (targetYear === origYear && targetMonth === origMonth) {
+            isPaidThisMonth = true;
+          }
+        }
+      }
+
+      if (isPaidThisMonth) return; // Conta já paga: nunca notificar!
 
       // Calcula a diferença exata em dias inteiros:
       // diffDays = -1 -> Venceu ontem (atrasada há 1 dia)
