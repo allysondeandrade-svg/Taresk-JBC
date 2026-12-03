@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Plus, Trash2, Edit2, Check, Package, Eye, EyeOff } from 'lucide-react';
+import { Plus, Trash2, Edit2, Check, Package, Eye, EyeOff, Copy } from 'lucide-react';
 import ProductSearchAutocomplete from './ProductSearchAutocomplete';
 import {
   calculateShopee,
@@ -66,6 +66,52 @@ export default function ProductsCatalogView({
   const [isAdding, setIsAdding] = useState(false);
   const [productSearch, setProductSearch] = useState('');
   const [visiblePlatformsProductIds, setVisiblePlatformsProductIds] = useState(new Set());
+  const [hoveredCopyKey, setHoveredCopyKey] = useState(null);
+  const [copiedKey, setCopiedKey] = useState(null);
+
+  const handleCopyCell = (key, value) => {
+    const text = String(value ?? '').trim();
+    if (!text) return;
+    navigator.clipboard.writeText(text);
+    setCopiedKey(key);
+    setTimeout(() => {
+      setCopiedKey(prev => (prev === key ? null : prev));
+    }, 1500);
+  };
+
+  const renderCopyButton = (key, value) => {
+    const isCopied = copiedKey === key;
+    const isVisible = hoveredCopyKey === key || isCopied;
+    return (
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          handleCopyCell(key, value);
+        }}
+        title={isCopied ? 'Copiado!' : 'Copiar'}
+        style={{
+          display: 'inline-flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          width: '22px',
+          height: '22px',
+          padding: 0,
+          borderRadius: '6px',
+          border: isCopied ? '1px solid #86efac' : '1px solid #e2e8f0',
+          background: isCopied ? '#f0fdf4' : '#ffffff',
+          color: isCopied ? '#16a34a' : '#64748b',
+          cursor: 'pointer',
+          opacity: isVisible ? 1 : 0,
+          pointerEvents: isVisible ? 'auto' : 'none',
+          transition: 'opacity 0.15s ease, background 0.15s ease, color 0.15s ease',
+          flexShrink: 0
+        }}
+      >
+        {isCopied ? <Check size={12} /> : <Copy size={12} />}
+      </button>
+    );
+  };
 
   const toggleProductPlatformsVisibility = (id) => {
     setVisiblePlatformsProductIds(prev => {
@@ -698,7 +744,11 @@ export default function ProductsCatalogView({
                     onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; }}
                   >
                     {/* Coluna SKU */}
-                    <td style={{ padding: '16px 24px', whiteSpace: 'nowrap' }}>
+                    <td
+                      style={{ padding: '16px 24px', whiteSpace: 'nowrap' }}
+                      onMouseEnter={() => setHoveredCopyKey(`${prod.id}-sku`)}
+                      onMouseLeave={() => setHoveredCopyKey(prev => (prev === `${prod.id}-sku` ? null : prev))}
+                    >
                       {isEditing ? (
                         <input
                           type="text"
@@ -707,14 +757,21 @@ export default function ProductsCatalogView({
                           style={{ padding: '6px 10px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13px', fontWeight: '600' }}
                         />
                       ) : (
-                        <span style={{ fontSize: '13px', fontWeight: '600', color: '#334155' }}>
-                          {prod.sku}
-                        </span>
+                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                          <span style={{ fontSize: '13px', fontWeight: '600', color: '#334155' }}>
+                            {prod.sku}
+                          </span>
+                          {renderCopyButton(`${prod.id}-sku`, prod.sku)}
+                        </div>
                       )}
                     </td>
 
                     {/* Coluna Produto */}
-                    <td style={{ padding: '16px 20px', minWidth: '180px' }}>
+                    <td
+                      style={{ padding: '16px 20px', minWidth: '180px' }}
+                      onMouseEnter={() => setHoveredCopyKey(`${prod.id}-title`)}
+                      onMouseLeave={() => setHoveredCopyKey(prev => (prev === `${prod.id}-title` ? null : prev))}
+                    >
                       {isEditing ? (
                         <input
                           type="text"
@@ -723,14 +780,21 @@ export default function ProductsCatalogView({
                           style={{ width: '100%', minWidth: '160px', padding: '6px 10px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13px', fontWeight: '600' }}
                         />
                       ) : (
-                        <span style={{ fontSize: '13px', fontWeight: '600', color: '#334155' }}>
-                          {prod.title || prod.product || '-'}
-                        </span>
+                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                          <span style={{ fontSize: '13px', fontWeight: '600', color: '#334155' }}>
+                            {prod.title || prod.product || '-'}
+                          </span>
+                          {renderCopyButton(`${prod.id}-title`, prod.title || prod.product || '')}
+                        </div>
                       )}
                     </td>
 
                     {/* Coluna Custo */}
-                    <td style={{ padding: '16px 20px', whiteSpace: 'nowrap' }}>
+                    <td
+                      style={{ padding: '16px 20px', whiteSpace: 'nowrap' }}
+                      onMouseEnter={() => setHoveredCopyKey(`${prod.id}-cost`)}
+                      onMouseLeave={() => setHoveredCopyKey(prev => (prev === `${prod.id}-cost` ? null : prev))}
+                    >
                       {isEditing ? (
                         <input
                           type="number"
@@ -739,15 +803,25 @@ export default function ProductsCatalogView({
                           onChange={(e) => setEditForm({ ...editForm, cost: e.target.value })}
                           style={{ width: '90px', padding: '6px 10px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13px', fontWeight: '600' }}
                         />
-                      ) : (
-                        <span style={{ fontSize: '13px', fontWeight: '600', color: '#334155', whiteSpace: 'nowrap' }}>
-                          R$ {(typeof prod.cost === 'number' && !isNaN(prod.cost) ? prod.cost : parseFloat(String(prod.cost || 0).replace(',', '.')) || 0).toFixed(2).replace('.', ',')}
-                        </span>
-                      )}
+                      ) : (() => {
+                        const costFormatted = (typeof prod.cost === 'number' && !isNaN(prod.cost) ? prod.cost : parseFloat(String(prod.cost || 0).replace(',', '.')) || 0).toFixed(2).replace('.', ',');
+                        return (
+                          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                            <span style={{ fontSize: '13px', fontWeight: '600', color: '#334155', whiteSpace: 'nowrap' }}>
+                              R$ {costFormatted}
+                            </span>
+                            {renderCopyButton(`${prod.id}-cost`, costFormatted)}
+                          </div>
+                        );
+                      })()}
                     </td>
 
                     {/* Coluna Larg */}
-                    <td style={{ padding: '16px 6px', whiteSpace: 'nowrap', textAlign: 'center' }}>
+                    <td
+                      style={{ padding: '16px 6px', whiteSpace: 'nowrap', textAlign: 'center' }}
+                      onMouseEnter={() => setHoveredCopyKey(`${prod.id}-width`)}
+                      onMouseLeave={() => setHoveredCopyKey(prev => (prev === `${prod.id}-width` ? null : prev))}
+                    >
                       {isEditing ? (
                         <input
                           type="number"
@@ -757,14 +831,21 @@ export default function ProductsCatalogView({
                           style={{ width: '56px', padding: '4px 6px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13px', fontWeight: '600', textAlign: 'center' }}
                         />
                       ) : (
-                        <span style={{ fontSize: '13px', fontWeight: '600', color: '#334155', whiteSpace: 'nowrap' }}>
-                          {prod.width || 0} cm
-                        </span>
+                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                          <span style={{ fontSize: '13px', fontWeight: '600', color: '#334155', whiteSpace: 'nowrap' }}>
+                            {prod.width || 0} cm
+                          </span>
+                          {renderCopyButton(`${prod.id}-width`, prod.width || 0)}
+                        </div>
                       )}
                     </td>
 
                     {/* Coluna Comp */}
-                    <td style={{ padding: '16px 6px', whiteSpace: 'nowrap', textAlign: 'center' }}>
+                    <td
+                      style={{ padding: '16px 6px', whiteSpace: 'nowrap', textAlign: 'center' }}
+                      onMouseEnter={() => setHoveredCopyKey(`${prod.id}-length`)}
+                      onMouseLeave={() => setHoveredCopyKey(prev => (prev === `${prod.id}-length` ? null : prev))}
+                    >
                       {isEditing ? (
                         <input
                           type="number"
@@ -774,14 +855,21 @@ export default function ProductsCatalogView({
                           style={{ width: '56px', padding: '4px 6px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13px', fontWeight: '600', textAlign: 'center' }}
                         />
                       ) : (
-                        <span style={{ fontSize: '13px', fontWeight: '600', color: '#334155', whiteSpace: 'nowrap' }}>
-                          {prod.length || 0} cm
-                        </span>
+                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                          <span style={{ fontSize: '13px', fontWeight: '600', color: '#334155', whiteSpace: 'nowrap' }}>
+                            {prod.length || 0} cm
+                          </span>
+                          {renderCopyButton(`${prod.id}-length`, prod.length || 0)}
+                        </div>
                       )}
                     </td>
 
                     {/* Coluna Altura */}
-                    <td style={{ padding: '16px 6px', whiteSpace: 'nowrap', textAlign: 'center' }}>
+                    <td
+                      style={{ padding: '16px 6px', whiteSpace: 'nowrap', textAlign: 'center' }}
+                      onMouseEnter={() => setHoveredCopyKey(`${prod.id}-height`)}
+                      onMouseLeave={() => setHoveredCopyKey(prev => (prev === `${prod.id}-height` ? null : prev))}
+                    >
                       {isEditing ? (
                         <input
                           type="number"
@@ -791,14 +879,21 @@ export default function ProductsCatalogView({
                           style={{ width: '56px', padding: '4px 6px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13px', fontWeight: '600', textAlign: 'center' }}
                         />
                       ) : (
-                        <span style={{ fontSize: '13px', fontWeight: '600', color: '#334155', whiteSpace: 'nowrap' }}>
-                          {prod.height || 0} cm
-                        </span>
+                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                          <span style={{ fontSize: '13px', fontWeight: '600', color: '#334155', whiteSpace: 'nowrap' }}>
+                            {prod.height || 0} cm
+                          </span>
+                          {renderCopyButton(`${prod.id}-height`, prod.height || 0)}
+                        </div>
                       )}
                     </td>
 
                     {/* Coluna Peso */}
-                    <td style={{ padding: '16px 6px', whiteSpace: 'nowrap', textAlign: 'center' }}>
+                    <td
+                      style={{ padding: '16px 6px', whiteSpace: 'nowrap', textAlign: 'center' }}
+                      onMouseEnter={() => setHoveredCopyKey(`${prod.id}-weight`)}
+                      onMouseLeave={() => setHoveredCopyKey(prev => (prev === `${prod.id}-weight` ? null : prev))}
+                    >
                       {isEditing ? (
                         <input
                           type="number"
@@ -808,14 +903,21 @@ export default function ProductsCatalogView({
                           style={{ width: '58px', padding: '4px 6px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13px', fontWeight: '600', textAlign: 'center' }}
                         />
                       ) : (
-                        <span style={{ fontSize: '13px', fontWeight: '600', color: '#334155', whiteSpace: 'nowrap' }}>
-                          {prod.weight || 0} kg
-                        </span>
+                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                          <span style={{ fontSize: '13px', fontWeight: '600', color: '#334155', whiteSpace: 'nowrap' }}>
+                            {prod.weight || 0} kg
+                          </span>
+                          {renderCopyButton(`${prod.id}-weight`, prod.weight || 0)}
+                        </div>
                       )}
                     </td>
 
                     {/* Coluna SHOPEE (Preço R$ 00,00 e Margem 00% com regras da precificadora) */}
-                    <td style={{ padding: '12px 10px', textAlign: 'center', whiteSpace: 'nowrap' }}>
+                    <td
+                      style={{ padding: '12px 10px', textAlign: 'center', whiteSpace: 'nowrap' }}
+                      onMouseEnter={() => setHoveredCopyKey(`${prod.id}-shopee`)}
+                      onMouseLeave={() => setHoveredCopyKey(prev => (prev === `${prod.id}-shopee` ? null : prev))}
+                    >
                       {(() => {
                         const { price, margin } = getProductPriceAndMargin(prod, 'shopee');
                         const badgeStyle = getMarginBadgeStyle(margin);
@@ -869,6 +971,7 @@ export default function ProductsCatalogView({
                                   e.currentTarget.select();
                                 }}
                               />
+                              {renderCopyButton(`${prod.id}-shopee`, priceFormatted || '0,00')}
                             </div>
                             <span style={{
                               display: 'inline-block',
@@ -888,7 +991,11 @@ export default function ProductsCatalogView({
                     </td>
 
                     {/* Coluna MERCADO LIVRE (Preço R$ 00,00 e Margem 00% com regras da precificadora) */}
-                    <td style={{ padding: '12px 10px', textAlign: 'center', whiteSpace: 'nowrap' }}>
+                    <td
+                      style={{ padding: '12px 10px', textAlign: 'center', whiteSpace: 'nowrap' }}
+                      onMouseEnter={() => setHoveredCopyKey(`${prod.id}-ml`)}
+                      onMouseLeave={() => setHoveredCopyKey(prev => (prev === `${prod.id}-ml` ? null : prev))}
+                    >
                       {(() => {
                         const { price, margin } = getProductPriceAndMargin(prod, 'mercadoLivre');
                         const badgeStyle = getMarginBadgeStyle(margin);
@@ -942,6 +1049,7 @@ export default function ProductsCatalogView({
                                   e.currentTarget.select();
                                 }}
                               />
+                              {renderCopyButton(`${prod.id}-ml`, priceFormatted || '0,00')}
                             </div>
                             <span style={{
                               display: 'inline-block',
@@ -961,7 +1069,11 @@ export default function ProductsCatalogView({
                     </td>
 
                     {/* Coluna MAGALU (Preço R$ 00,00 e Margem 00% com regras da precificadora) */}
-                    <td style={{ padding: '12px 10px', textAlign: 'center', whiteSpace: 'nowrap' }}>
+                    <td
+                      style={{ padding: '12px 10px', textAlign: 'center', whiteSpace: 'nowrap' }}
+                      onMouseEnter={() => setHoveredCopyKey(`${prod.id}-magalu`)}
+                      onMouseLeave={() => setHoveredCopyKey(prev => (prev === `${prod.id}-magalu` ? null : prev))}
+                    >
                       {(() => {
                         const { price, margin } = getProductPriceAndMargin(prod, 'magalu');
                         const badgeStyle = getMarginBadgeStyle(margin);
@@ -1015,6 +1127,7 @@ export default function ProductsCatalogView({
                                   e.currentTarget.select();
                                 }}
                               />
+                              {renderCopyButton(`${prod.id}-magalu`, priceFormatted || '0,00')}
                             </div>
                             <span style={{
                               display: 'inline-block',
@@ -1034,7 +1147,11 @@ export default function ProductsCatalogView({
                     </td>
 
                     {/* Coluna AMAZON (Preço R$ 00,00 e Margem 00% com regras da precificadora) */}
-                    <td style={{ padding: '12px 10px', textAlign: 'center', whiteSpace: 'nowrap' }}>
+                    <td
+                      style={{ padding: '12px 10px', textAlign: 'center', whiteSpace: 'nowrap' }}
+                      onMouseEnter={() => setHoveredCopyKey(`${prod.id}-amazon`)}
+                      onMouseLeave={() => setHoveredCopyKey(prev => (prev === `${prod.id}-amazon` ? null : prev))}
+                    >
                       {(() => {
                         const { price, margin } = getProductPriceAndMargin(prod, 'amazon');
                         const badgeStyle = getMarginBadgeStyle(margin);
@@ -1088,6 +1205,7 @@ export default function ProductsCatalogView({
                                   e.currentTarget.select();
                                 }}
                               />
+                              {renderCopyButton(`${prod.id}-amazon`, priceFormatted || '0,00')}
                             </div>
                             <span style={{
                               display: 'inline-block',
