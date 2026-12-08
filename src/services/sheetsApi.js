@@ -262,6 +262,63 @@ export const SheetsApi = {
   },
 
   /**
+   * Busca os Tipos de Embalagem cadastrados na aba Embalagens da planilha
+   */
+  async getPackagingTypes() {
+    const url = this.getUrl();
+    if (!url) return null;
+    try {
+      const resp = await fetch(`${url}?action=getPackagingTypes&_t=${Date.now()}`);
+      const json = await resp.json();
+      if (json.status === 'success' && Array.isArray(json.data)) {
+        return json.data;
+      }
+      return null;
+    } catch (err) {
+      console.error('Erro ao buscar embalagens do Sheets:', err);
+      return null;
+    }
+  },
+
+  /**
+   * Salva ou atualiza um Tipo de Embalagem na aba Embalagens da planilha
+   */
+  async savePackagingType(pkg) {
+    const url = this.getUrl();
+    if (!url) return false;
+    try {
+      await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain' },
+        body: JSON.stringify({ action: 'savePackagingType', data: pkg })
+      });
+      return true;
+    } catch (err) {
+      console.error('Erro ao salvar embalagem no Sheets:', err);
+      return false;
+    }
+  },
+
+  /**
+   * Remove um Tipo de Embalagem da aba Embalagens da planilha
+   */
+  async deletePackagingType(pkgOrId) {
+    const url = this.getUrl();
+    if (!url) return false;
+    try {
+      await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain' },
+        body: JSON.stringify({ action: 'deletePackagingType', data: pkgOrId })
+      });
+      return true;
+    } catch (err) {
+      console.error('Erro ao excluir embalagem no Sheets:', err);
+      return false;
+    }
+  },
+
+  /**
    * Exclui uma tarefa ativa (enfileirado em ordem FIFO por ID)
    */
   async deleteTask(taskOrId) {

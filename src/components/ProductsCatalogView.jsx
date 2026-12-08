@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Plus, Trash2, Edit2, Check, Package, Eye, EyeOff, Copy, Box, X, Camera, Loader2, SlidersHorizontal } from 'lucide-react';
 import { SheetsApi as sheetsApi } from '../services/sheetsApi';
 import ProductSearchAutocomplete from './ProductSearchAutocomplete';
@@ -195,6 +195,19 @@ export default function ProductsCatalogView({
     } catch (e) {}
   };
 
+  // Carrega os Tipos de Embalagem da aba "Embalagens" no Google Sheets ao abrir
+  useEffect(() => {
+    let active = true;
+    sheetsApi.getPackagingTypes().then(remoteList => {
+      if (active && Array.isArray(remoteList) && remoteList.length > 0) {
+        const hasFabrica = remoteList.some(p => (p.name || '').toLowerCase() === 'embalagem de fábrica');
+        const merged = hasFabrica ? remoteList : [DEFAULT_PACKAGING_TYPES[0], ...remoteList];
+        savePackagingTypes(merged);
+      }
+    });
+    return () => { active = false; };
+  }, []);
+
   const handleAddPackagingType = (e) => {
     e.preventDefault();
     if (!newPkgName.trim()) return;
@@ -202,11 +215,10 @@ export default function ProductsCatalogView({
     const wNum = newPkgWidth !== '' ? (parseFloat(String(newPkgWidth).replace(',', '.')) || '') : '';
     const lNum = newPkgLength !== '' ? (parseFloat(String(newPkgLength).replace(',', '.')) || '') : '';
     const hNum = newPkgHeight !== '' ? (parseFloat(String(newPkgHeight).replace(',', '.')) || '') : '';
-    const next = [
-      ...packagingTypes,
-      { id: 'emb_' + Date.now(), name: newPkgName.trim(), price: priceNum, width: wNum, length: lNum, height: hNum }
-    ];
+    const newPkg = { id: 'emb_' + Date.now(), name: newPkgName.trim(), price: priceNum, width: wNum, length: lNum, height: hNum };
+    const next = [...packagingTypes, newPkg];
     savePackagingTypes(next);
+    sheetsApi.savePackagingType(newPkg);
     setNewPkgName('');
     setNewPkgPrice('');
     setNewPkgWidth('');
@@ -215,7 +227,9 @@ export default function ProductsCatalogView({
   };
 
   const handleDeletePackagingType = (id) => {
+    const target = packagingTypes.find(p => p.id === id);
     savePackagingTypes(packagingTypes.filter(p => p.id !== id));
+    sheetsApi.deletePackagingType(target || id);
   };
 
   // Tipo de anúncio ML por produto ('classico' ou 'premium')

@@ -37,7 +37,8 @@ const SHEETS = {
   ANNOTATIONS: 'Anotação',
   DISPUTES: 'Disputas',
   BILLS: 'Contas',
-  FULL_PLANNING: 'Full'
+  FULL_PLANNING: 'Full',
+  PACKAGING: 'Embalagens'
 };
 
 /**
@@ -678,6 +679,8 @@ function doGet(e) {
       responseData = getTasksDataAsJson(SHEETS.COMPLETED_TASKS);
     } else if (action === 'getProducts') {
       responseData = getProductsDataAsJson();
+    } else if (action === 'getPackagingTypes') {
+      responseData = getPackagingTypesDataAsJson();
     } else if (action === 'getPlatforms') {
       responseData = getPlatformsDataAsJson();
     } else if (action === 'getUsers') {
@@ -741,6 +744,14 @@ function doPost(e) {
 
       case 'uploadProductImage':
         result = uploadProductImageToDrive(data);
+        break;
+
+      case 'savePackagingType':
+        result = upsertPackagingType(data);
+        break;
+
+      case 'deletePackagingType':
+        result = deletePackagingTypeRecord(data);
         break;
 
       case 'savePlatform':
@@ -1691,6 +1702,97 @@ function uploadProductImageToDrive(data) {
     fileId: fileId,
     url: thumbUrl
   };
+}
+
+/**
+ * Garante que a aba "Embalagens" exista na planilha com cabeçalho padrão e "Embalagem de Fábrica"
+ */
+function ensurePackagingSheet() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sheet = ss.getSheetByName(SHEETS.PACKAGING);
+  if (!sheet) {
+    sheet = ss.insertSheet(SHEETS.PACKAGING);
+    sheet.appendRow(['ID', 'Nome', 'Preço', 'Largura', 'Comprimento', 'Altura']);
+    sheet.appendRow(['emb_fabrica', 'Embalagem de Fábrica', 0, '', '', '']);
+  }
+  return sheet;
+}
+
+function getPackagingTypesDataAsJson() {
+  const sheet = ensurePackagingSheet();
+  const values = sheet.getDataRange().getValues();
+  if (values.length <= 1) return [];
+
+  const headers = values[0].map(h => String(h).toLowerCase().trim());
+  const idxId = headers.indexOf('id');
+  const idxNome = headers.findIndex(h => h === 'nome' || h.includes('embalagem'));
+  const idxPreco = headers.findIndex(h => h === 'preço' || h === 'preco' || h.includes('valor') || h.includes('custo'));
+  const idxLarg = headers.findIndex(h => h.includes('larg'));
+  const idxComp = headers.findIndex(h => h.includes('comp'));
+  const idxAlt = headers.findIndex(h => h.includes('alt'));
+
+  return values.slice(1)
+    .filter(r => String(r[idxNome !== -1 ? idxNome : 1] || '').trim() !== '')
+    .map((r, i) => ({
+      id: idxId !== -1 && r[idxId] ? String(r[idxId]).trim() : ('emb_' + (i + 1)),
+      name: String(r[idxNome !== -1 ? idxNome : 1] || '').trim(),
+      price: idxPreco !== -1 ? parseBrazilianNumber(r[idxPreco]) : 0,
+      width: idxLarg !== -1 && r[idxLarg] !== '' ? parseBrazilianNumber(r[idxLarg]) : '',
+      length: idxComp !== -1 && r[idxComp] !== '' ? parseBrazilianNumber(r[idxComp]) : '',
+      height: idxAlt !== -1 && r[idxAlt] !== '' ? parseBrazilianNumber(r[idxAlt]) : ''
+    }));
+}
+
+function upsertPackagingType(pkg) {
+  const sheet = ensurePackagingSheet();
+  const values = sheet.getDataRange().getValues();
+  const targetId = String(pkg.id || '').trim();
+  const targetName = String(pkg.name || '').trim();
+  if (!targetName) throw new Error('Nome da embalagem obrigatório.');
+
+  let rowIndex = -1;
+  for (let i = 1; i < values.length; i++) {
+    const rowId = String(values[i][0] || '').trim();
+    const rowName = String(values[i][1] || '').trim().toLowerCase();
+    if ((targetId && rowId === targetId) || rowName === targetName.toLowerCase()) {
+      rowIndex = i + 1;
+      break;
+    }
+  }
+
+  const finalId = targetId || ('emb_' + Date.now());
+  const rowData = [
+    finalId,
+    targetName,
+    parseBrazilianNumber(pkg.price || 0),
+    pkg.width !== '' && pkg.width !== null && pkg.width !== undefined ? parseBrazilianNumber(pkg.width) : '',
+    pkg.length !== '' && pkg.length !== null && pkg.length !== undefined ? parseBrazilianNumber(pkg.length) : '',
+    pkg.height !== '' && pkg.height !== null && pkg.height !== undefined ? parseBrazilianNumber(pkg.height) : ''
+  ];
+
+  if (rowIndex > 0) {
+    sheet.getRange(rowIndex, 1, 1, rowData.length).setValues([rowData]);
+  } else {
+    sheet.appendRow(rowData);
+  }
+  return { id: finalId, name: targetName, saved: true };
+}
+
+function deletePackagingTypeRecord(pkgOrId) {
+  const sheet = ensurePackagingSheet();
+  const values = sheet.getDataRange().getValues();
+  const targetId = typeof pkgOrId === 'object' ? String(pkgOrId.id || '').trim() : String(pkgOrId || '').trim();
+  const targetName = typeof pkgOrId === 'object' ? String(pkgOrId.name || '').trim().toLowerCase() : '';
+
+  for (let i = values.length - 1; i >= 1; i--) {
+    const rowId = String(values[i][0] || '').trim();
+    const rowName = String(values[i][1] || '').trim().toLowerCase();
+    if ((targetId && rowId === targetId) || (targetName && rowName === targetName)) {
+      sheet.deleteRow(i + 1);
+      return { deleted: true, id: targetId };
+    }
+  }
+  return { deleted: false };
 }
 
 function upsertPlatform(plat) {
