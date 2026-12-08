@@ -324,14 +324,14 @@ export default function ProductsCatalogView({
     );
   };
 
-  const renderPriceBreakdownTooltip = (label, calc, costVal) => {
+  const renderPriceBreakdownTooltip = (label, calc, costVal, openBelow = false) => {
     if (!calc) return null;
-    const tarifaPct = calc.tarifaPct ?? calc.ratePct ?? 0;
+    const tarifaPct = calc.feeRate ?? calc.tarifaPct ?? calc.ratePct ?? 0;
     const tarifaVal = calc.tarifaValor ?? calc.rateValue ?? calc.tarifa ?? 0;
-    const freteVal = calc.frete ?? calc.taxaFixa ?? calc.freight ?? 0;
-    const recebidoVal = calc.valorRecebido ?? calc.recebido ?? 0;
+    const freteVal = (parseFloat(calc.frete) || 0) + (parseFloat(calc.fixedFee) || 0);
+    const recebidoVal = calc.recebido ?? calc.valorRecebido ?? 0;
     const lucroBrutoVal = calc.lucroBruto ?? 0;
-    const comissaoVal = calc.comissao ?? calc.comissaoVendedor ?? 0;
+    const comissaoVal = calc.commission ?? calc.comissao ?? calc.comissaoVendedor ?? 0;
     const lucroLiqVal = calc.lucroLiquido ?? 0;
     const margemVal = calc.margemLiquida ?? 0;
 
@@ -339,7 +339,7 @@ export default function ProductsCatalogView({
       <div
         style={{
           position: 'absolute',
-          bottom: 'calc(100% + 6px)',
+          ...(openBelow ? { top: 'calc(100% + 6px)' } : { bottom: 'calc(100% + 6px)' }),
           left: '50%',
           transform: 'translateX(-50%)',
           zIndex: 1000,
@@ -1301,9 +1301,10 @@ export default function ProductsCatalogView({
                 }
                 return true;
               })
-              .map((prod) => {
+              .map((prod, rowIdx) => {
                 const isEditing = editingId === prod.id;
                 const isPlatVisible = visiblePlatformsProductIds.has(prod.id);
+                const openTooltipBelow = rowIdx < 3;
 
                 return (
                   <tr
@@ -1474,7 +1475,7 @@ export default function ProductsCatalogView({
                               <div
                                 style={{
                                   position: 'absolute',
-                                  bottom: 'calc(100% + 4px)',
+                                  ...(openTooltipBelow ? { top: 'calc(100% + 4px)' } : { bottom: 'calc(100% + 4px)' }),
                                   left: '16px',
                                   zIndex: 1000,
                                   background: '#0f172a',
@@ -1728,7 +1729,7 @@ export default function ProductsCatalogView({
                         const priceFormatted = price > 0 ? price.toFixed(2).replace('.', ',') : '';
                         return (
                           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '3px' }}>
-                            {hoveredTooltipKey === `${prod.id}-shopee-tip` && renderPriceBreakdownTooltip('Shopee', calc, prod.cost || 0)}
+                            {hoveredTooltipKey === `${prod.id}-shopee-tip` && renderPriceBreakdownTooltip('Shopee', calc, prod.cost || 0, openTooltipBelow)}
                             <div style={{
                               display: 'inline-flex',
                               alignItems: 'center',
@@ -1817,7 +1818,7 @@ export default function ProductsCatalogView({
                         const isClassico = mlType === 'classico';
                         return (
                           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '3px' }}>
-                            {hoveredTooltipKey === `${prod.id}-ml-tip` && renderPriceBreakdownTooltip(`Mercado Livre (${isClassico ? 'Clássico 12%' : 'Premium 16,5%'})`, calc, prod.cost || 0)}
+                            {hoveredTooltipKey === `${prod.id}-ml-tip` && renderPriceBreakdownTooltip(`Mercado Livre (${isClassico ? 'Clássico 12%' : 'Premium 16,5%'})`, calc, prod.cost || 0, openTooltipBelow)}
                             <div style={{
                               display: 'inline-flex',
                               alignItems: 'center',
@@ -1924,7 +1925,7 @@ export default function ProductsCatalogView({
                         const priceFormatted = price > 0 ? price.toFixed(2).replace('.', ',') : '';
                         return (
                           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '3px' }}>
-                            {hoveredTooltipKey === `${prod.id}-magalu-tip` && renderPriceBreakdownTooltip('Magalu', calc, prod.cost || 0)}
+                            {hoveredTooltipKey === `${prod.id}-magalu-tip` && renderPriceBreakdownTooltip('Magalu', calc, prod.cost || 0, openTooltipBelow)}
                             <div style={{
                               display: 'inline-flex',
                               alignItems: 'center',
@@ -2012,7 +2013,7 @@ export default function ProductsCatalogView({
                         const priceFormatted = price > 0 ? price.toFixed(2).replace('.', ',') : '';
                         return (
                           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '3px' }}>
-                            {hoveredTooltipKey === `${prod.id}-amazon-tip` && renderPriceBreakdownTooltip('Amazon', calc, prod.cost || 0)}
+                            {hoveredTooltipKey === `${prod.id}-amazon-tip` && renderPriceBreakdownTooltip('Amazon', calc, prod.cost || 0, openTooltipBelow)}
                             <div style={{
                               display: 'inline-flex',
                               alignItems: 'center',
