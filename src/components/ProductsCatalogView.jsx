@@ -2195,15 +2195,15 @@ export default function ProductsCatalogView({
               </button>
             </div>
 
-            <form onSubmit={handleAddPackagingType} style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '16px', padding: '12px', background: '#f8fafc', borderRadius: '12px', border: '1px solid #e2e8f0' }}>
-              <div style={{ display: 'flex', gap: '8px' }}>
+            <form onSubmit={handleAddPackagingType} style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '16px', padding: '12px', background: '#f8fafc', borderRadius: '12px', border: '1px solid #e2e8f0', boxSizing: 'border-box', width: '100%' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 110px', gap: '8px', width: '100%' }}>
                 <input
                   type="text"
                   placeholder="Nome (ex: Caixa P, Saco 50x60)"
                   value={newPkgName}
                   onChange={(e) => setNewPkgName(e.target.value)}
                   required
-                  style={{ flex: 1, padding: '8px 10px', borderRadius: '8px', border: '1.5px solid #cbd5e1', fontSize: '13px', fontWeight: '600' }}
+                  style={{ width: '100%', minWidth: 0, boxSizing: 'border-box', padding: '8px 10px', borderRadius: '8px', border: '1.5px solid #cbd5e1', fontSize: '13px', fontWeight: '600' }}
                 />
                 <input
                   type="number"
@@ -2211,17 +2211,17 @@ export default function ProductsCatalogView({
                   placeholder="Preço (R$)"
                   value={newPkgPrice}
                   onChange={(e) => setNewPkgPrice(e.target.value)}
-                  style={{ width: '96px', padding: '8px 10px', borderRadius: '8px', border: '1.5px solid #cbd5e1', fontSize: '13px', fontWeight: '600' }}
+                  style={{ width: '100%', minWidth: 0, boxSizing: 'border-box', padding: '8px 10px', borderRadius: '8px', border: '1.5px solid #cbd5e1', fontSize: '13px', fontWeight: '600' }}
                 />
               </div>
-              <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr auto', gap: '8px', alignItems: 'center', width: '100%' }}>
                 <input
                   type="number"
                   step="0.1"
                   placeholder="Larg (cm)"
                   value={newPkgWidth}
                   onChange={(e) => setNewPkgWidth(e.target.value)}
-                  style={{ flex: 1, padding: '7px 8px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '12px', fontWeight: '600' }}
+                  style={{ width: '100%', minWidth: 0, boxSizing: 'border-box', padding: '7px 8px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '12px', fontWeight: '600' }}
                 />
                 <input
                   type="number"
@@ -2229,7 +2229,7 @@ export default function ProductsCatalogView({
                   placeholder="Comp (cm)"
                   value={newPkgLength}
                   onChange={(e) => setNewPkgLength(e.target.value)}
-                  style={{ flex: 1, padding: '7px 8px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '12px', fontWeight: '600' }}
+                  style={{ width: '100%', minWidth: 0, boxSizing: 'border-box', padding: '7px 8px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '12px', fontWeight: '600' }}
                 />
                 <input
                   type="number"
@@ -2237,7 +2237,7 @@ export default function ProductsCatalogView({
                   placeholder="Alt (cm)"
                   value={newPkgHeight}
                   onChange={(e) => setNewPkgHeight(e.target.value)}
-                  style={{ flex: 1, padding: '7px 8px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '12px', fontWeight: '600' }}
+                  style={{ width: '100%', minWidth: 0, boxSizing: 'border-box', padding: '7px 8px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '12px', fontWeight: '600' }}
                 />
                 <button
                   type="submit"
