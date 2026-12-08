@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Plus, Trash2, Edit2, Check, Package, Eye, EyeOff, Copy, Box, X } from 'lucide-react';
+import { Plus, Trash2, Edit2, Check, Package, Eye, EyeOff, Copy, Box, X, Camera, Loader2 } from 'lucide-react';
+import { SheetsApi as sheetsApi } from '../services/sheetsApi';
 import ProductSearchAutocomplete from './ProductSearchAutocomplete';
 import {
   calculateShopee,
@@ -69,14 +70,35 @@ export default function ProductsCatalogView({
   const [hoveredCopyKey, setHoveredCopyKey] = useState(null);
   const [copiedKey, setCopiedKey] = useState(null);
   const [hoveredTooltipKey, setHoveredTooltipKey] = useState(null);
+  const [uploadingPhotoId, setUploadingPhotoId] = useState(null);
+
+  const handleUploadProductPhoto = async (prod, file) => {
+    if (!file) return;
+    setUploadingPhotoId(prod.id);
+    try {
+      const url = await sheetsApi.uploadProductImage(file, prod.sku || prod.id);
+      if (onUpdateProduct) {
+        onUpdateProduct(prod.id, { ...prod, imageUrl: url });
+      }
+    } catch (err) {
+      console.error(err);
+      alert('Erro ao enviar foto: ' + (err.message || 'Verifique se o Apps Script foi atualizado e autorizado no Google Drive.'));
+    } finally {
+      setUploadingPhotoId(null);
+    }
+  };
 
   // Controle de visibilidade de grupos de colunas (persistido no localStorage)
   const [visibleGroups, setVisibleGroups] = useState(() => {
     try {
       const saved = localStorage.getItem('taresk_products_visible_groups');
-      if (saved) return JSON.parse(saved);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        return { foto: true, ...parsed };
+      }
     } catch (e) {}
     return {
+      foto: true,
       embalado: true,
       prontoUso: false,
       extras: false,
@@ -836,6 +858,7 @@ export default function ProductsCatalogView({
             Colunas:
           </span>
           {[
+            { key: 'foto', label: 'Foto' },
             { key: 'embalado', label: 'Embalado (4)' },
             { key: 'prontoUso', label: 'Pronto Uso (4)' },
             { key: 'extras', label: 'Embalagem & Extra' },
@@ -905,6 +928,11 @@ export default function ProductsCatalogView({
         <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', minWidth: '720px' }}>
           <thead>
             <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0' }}>
+              {visibleGroups.foto && (
+                <th style={{ padding: '16px 12px', fontSize: '13px', fontWeight: '700', color: '#0f172a', whiteSpace: 'nowrap', textAlign: 'center', width: '56px' }}>
+                  Foto
+                </th>
+              )}
               <th style={{ padding: '16px 20px', fontSize: '13px', fontWeight: '700', color: '#0f172a', whiteSpace: 'nowrap' }}>
                 SKU
               </th>
@@ -1054,6 +1082,79 @@ export default function ProductsCatalogView({
                     onMouseEnter={(e) => { e.currentTarget.style.background = '#f8fafc'; }}
                     onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; }}
                   >
+                    {/* Coluna Foto (Upload PNG/JPG -> Link Google Drive) */}
+                    {visibleGroups.foto && (
+                      <td
+                        style={{ padding: '10px 12px', textAlign: 'center', position: 'relative' }}
+                        onMouseEnter={() => prod.imageUrl && setHoveredTooltipKey(`${prod.id}-photo-preview`)}
+                        onMouseLeave={() => setHoveredTooltipKey(prev => (prev === `${prod.id}-photo-preview` ? null : prev))}
+                      >
+                        <label
+                          title={prod.imageUrl ? 'Clique para trocar a foto' : 'Clique para enviar foto (PNG/JPG)'}
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            width: '38px',
+                            height: '38px',
+                            borderRadius: '10px',
+                            border: prod.imageUrl ? '1.5px solid #e2e8f0' : '1.5px dashed #cbd5e1',
+                            background: '#f8fafc',
+                            cursor: uploadingPhotoId === prod.id ? 'wait' : 'pointer',
+                            overflow: 'hidden',
+                            position: 'relative'
+                          }}
+                        >
+                          <input
+                            type="file"
+                            accept="image/png,image/jpeg,image/webp"
+                            disabled={uploadingPhotoId === prod.id}
+                            style={{ display: 'none' }}
+                            onChange={(e) => {
+                              const file = e.target.files?.[0];
+                              if (file) handleUploadProductPhoto(prod, file);
+                              e.target.value = '';
+                            }}
+                          />
+                          {uploadingPhotoId === prod.id ? (
+                            <Loader2 size={16} color="#6d28d9" className="spin" />
+                          ) : prod.imageUrl ? (
+                            <img
+                              src={prod.imageUrl}
+                              alt={prod.sku}
+                              loading="lazy"
+                              style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                            />
+                          ) : (
+                            <Camera size={16} color="#94a3b8" />
+                          )}
+                        </label>
+                        {hoveredTooltipKey === `${prod.id}-photo-preview` && prod.imageUrl && (
+                          <div
+                            style={{
+                              position: 'absolute',
+                              left: '56px',
+                              top: '50%',
+                              transform: 'translateY(-50%)',
+                              zIndex: 1000,
+                              background: '#ffffff',
+                              padding: '6px',
+                              borderRadius: '12px',
+                              boxShadow: '0 12px 30px rgba(15, 23, 42, 0.25)',
+                              border: '1.5px solid #e2e8f0',
+                              pointerEvents: 'none'
+                            }}
+                          >
+                            <img
+                              src={prod.imageUrl}
+                              alt={prod.sku}
+                              style={{ width: '160px', height: '160px', objectFit: 'contain', borderRadius: '8px', display: 'block' }}
+                            />
+                          </div>
+                        )}
+                      </td>
+                    )}
+
                     {/* Coluna SKU */}
                     <td
                       style={{ padding: '16px 24px', whiteSpace: 'nowrap' }}

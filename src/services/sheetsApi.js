@@ -199,6 +199,69 @@ export const SheetsApi = {
   },
 
   /**
+   * Comprime uma imagem PNG/JPG no navegador (máx 600px, JPEG 0.8) e envia ao Apps Script
+   * para salvar no Google Drive e retornar apenas o link curto de miniatura.
+   */
+  async uploadProductImage(file, sku = 'produto') {
+    const url = this.getUrl();
+    if (!url) throw new Error('URL do Google Apps Script não configurada.');
+
+    const compressToJpegBase64 = (imgFile) => new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const img = new Image();
+        img.onload = () => {
+          const maxDim = 600;
+          let w = img.width;
+          let h = img.height;
+          if (w > maxDim || h > maxDim) {
+            if (w >= h) {
+              h = Math.round((h * maxDim) / w);
+              w = maxDim;
+            } else {
+              w = Math.round((w * maxDim) / h);
+              h = maxDim;
+            }
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, w, h);
+          ctx.drawImage(img, 0, 0, w, h);
+          const dataUrl = canvas.toDataURL('image/jpeg', 0.8);
+          const base64Data = dataUrl.split(',')[1];
+          resolve(base64Data);
+        };
+        img.onerror = reject;
+        img.src = ev.target.result;
+      };
+      reader.onerror = reject;
+      reader.readAsDataURL(imgFile);
+    });
+
+    const base64Data = await compressToJpegBase64(file);
+    const resp = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain' },
+      body: JSON.stringify({
+        action: 'uploadProductImage',
+        data: {
+          sku,
+          mimeType: 'image/jpeg',
+          base64Data
+        }
+      })
+    });
+    const json = await resp.json();
+    if (json.status === 'success' && json.data?.url) {
+      return json.data.url;
+    }
+    throw new Error(json.message || 'Falha ao enviar imagem para o Google Drive.');
+  },
+
+  /**
    * Exclui uma tarefa ativa (enfileirado em ordem FIFO por ID)
    */
   async deleteTask(taskOrId) {

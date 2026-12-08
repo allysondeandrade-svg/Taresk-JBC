@@ -739,6 +739,10 @@ function doPost(e) {
         result = deleteProductRecord(data);
         break;
 
+      case 'uploadProductImage':
+        result = uploadProductImageToDrive(data);
+        break;
+
       case 'savePlatform':
       case 'updatePlatform':
         result = upsertPlatform(data);
@@ -1493,6 +1497,7 @@ function upsertProduct(prod) {
 
   // Garante que as novas colunas existam no cabeçalho da aba Produtos
   const requiredExtraCols = [
+    'Foto',
     'Tipo Embalagem',
     'Custo Extra',
     'NCM',
@@ -1651,6 +1656,41 @@ function upsertProduct(prod) {
 
 function saveProductsBatch(productsList) {
   productsList.forEach(p => upsertProduct(p));
+}
+
+/**
+ * Recebe uma imagem (PNG/JPG já comprimida em base64 pelo frontend),
+ * salva na pasta "Taresk - Fotos Produtos" do Google Drive com acesso público por link,
+ * e retorna a URL leve de miniatura para gravar na coluna Foto da planilha.
+ */
+function uploadProductImageToDrive(data) {
+  if (!data || !data.base64Data) {
+    throw new Error('Dados da imagem não fornecidos.');
+  }
+
+  const folderName = 'Taresk - Fotos Produtos';
+  const folders = DriveApp.getFoldersByName(folderName);
+  const folder = folders.hasNext() ? folders.next() : DriveApp.createFolder(folderName);
+
+  const mimeType = data.mimeType || 'image/jpeg';
+  const safeSku = String(data.sku || 'produto').replace(/[^a-zA-Z0-9_-]/g, '_');
+  const ext = mimeType.indexOf('png') !== -1 ? 'png' : 'jpg';
+  const fileName = data.fileName || (safeSku + '_' + Date.now() + '.' + ext);
+
+  const decoded = Utilities.base64Decode(data.base64Data);
+  const blob = Utilities.newBlob(decoded, mimeType, fileName);
+  const file = folder.createFile(blob);
+
+  // Permite visualização por link para o Taresk exibir a miniatura
+  file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+
+  const fileId = file.getId();
+  const thumbUrl = 'https://lh3.googleusercontent.com/d/' + fileId + '=w400';
+
+  return {
+    fileId: fileId,
+    url: thumbUrl
+  };
 }
 
 function upsertPlatform(plat) {
