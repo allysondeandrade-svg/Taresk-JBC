@@ -162,21 +162,31 @@ export default function ProductsCatalogView({
     return `${baseLabel} (${activeCount}/${cols.length})`;
   };
 
-  // Cadastro de Tipos de Embalagem (nome + preço) persistido no localStorage
+  // Cadastro de Tipos de Embalagem (nome + preço + medidas opcionais) persistido no localStorage
+  const DEFAULT_PACKAGING_TYPES = [
+    { id: 'emb_fabrica', name: 'Embalagem de Fábrica', price: 0, width: '', length: '', height: '' },
+    { id: 'emb_1', name: 'Caixa P', price: 2.50, width: 20, length: 15, height: 10 },
+    { id: 'emb_2', name: 'Caixa M', price: 4.00, width: 30, length: 20, height: 15 },
+    { id: 'emb_3', name: 'Caixa G', price: 6.50, width: 40, length: 30, height: 20 }
+  ];
+
   const [packagingTypes, setPackagingTypes] = useState(() => {
     try {
       const saved = localStorage.getItem('taresk_packaging_types');
-      if (saved) return JSON.parse(saved);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        const hasFabrica = parsed.some(p => (p.name || '').toLowerCase() === 'embalagem de fábrica');
+        return hasFabrica ? parsed : [DEFAULT_PACKAGING_TYPES[0], ...parsed];
+      }
     } catch (e) {}
-    return [
-      { id: 'emb_1', name: 'Caixa P', price: 2.50 },
-      { id: 'emb_2', name: 'Caixa M', price: 4.00 },
-      { id: 'emb_3', name: 'Caixa G', price: 6.50 }
-    ];
+    return DEFAULT_PACKAGING_TYPES;
   });
   const [isPackagingModalOpen, setIsPackagingModalOpen] = useState(false);
   const [newPkgName, setNewPkgName] = useState('');
   const [newPkgPrice, setNewPkgPrice] = useState('');
+  const [newPkgWidth, setNewPkgWidth] = useState('');
+  const [newPkgLength, setNewPkgLength] = useState('');
+  const [newPkgHeight, setNewPkgHeight] = useState('');
 
   const savePackagingTypes = (list) => {
     setPackagingTypes(list);
@@ -189,10 +199,19 @@ export default function ProductsCatalogView({
     e.preventDefault();
     if (!newPkgName.trim()) return;
     const priceNum = parseFloat(String(newPkgPrice).replace(',', '.')) || 0;
-    const next = [...packagingTypes, { id: 'emb_' + Date.now(), name: newPkgName.trim(), price: priceNum }];
+    const wNum = newPkgWidth !== '' ? (parseFloat(String(newPkgWidth).replace(',', '.')) || '') : '';
+    const lNum = newPkgLength !== '' ? (parseFloat(String(newPkgLength).replace(',', '.')) || '') : '';
+    const hNum = newPkgHeight !== '' ? (parseFloat(String(newPkgHeight).replace(',', '.')) || '') : '';
+    const next = [
+      ...packagingTypes,
+      { id: 'emb_' + Date.now(), name: newPkgName.trim(), price: priceNum, width: wNum, length: lNum, height: hNum }
+    ];
     savePackagingTypes(next);
     setNewPkgName('');
     setNewPkgPrice('');
+    setNewPkgWidth('');
+    setNewPkgLength('');
+    setNewPkgHeight('');
   };
 
   const handleDeletePackagingType = (id) => {
@@ -224,13 +243,26 @@ export default function ProductsCatalogView({
 
   const handleSelectPackagingForProduct = (prod, pkgName) => {
     const chosen = packagingTypes.find(p => p.name === pkgName);
-    const pkgPrice = chosen ? chosen.price : 0;
+    const pkgPrice = chosen ? (parseFloat(chosen.price) || 0) : 0;
+
+    // Se a embalagem selecionada tiver medidas específicas (ex: Caixa P/M/G), aplica nas medidas Embalado.
+    // Se for neutra (ex: Embalagem de Fábrica ou Saco 50x60 sem medidas), mantém as medidas atuais do produto!
+    const updates = {
+      ...prod,
+      packagingType: pkgName,
+      packaging: pkgPrice
+    };
+    if (chosen) {
+      const w = parseFloat(chosen.width);
+      const l = parseFloat(chosen.length);
+      const h = parseFloat(chosen.height);
+      if (!isNaN(w) && w > 0) updates.width = w;
+      if (!isNaN(l) && l > 0) updates.length = l;
+      if (!isNaN(h) && h > 0) updates.height = h;
+    }
+
     if (onUpdateProduct) {
-      onUpdateProduct(prod.id, {
-        ...prod,
-        packagingType: pkgName,
-        packaging: pkgPrice
-      });
+      onUpdateProduct(prod.id, updates);
     }
   };
 
@@ -2148,30 +2180,60 @@ export default function ProductsCatalogView({
               </button>
             </div>
 
-            <form onSubmit={handleAddPackagingType} style={{ display: 'flex', gap: '8px', marginBottom: '16px' }}>
-              <input
-                type="text"
-                placeholder="Nome (ex: Caixa P)"
-                value={newPkgName}
-                onChange={(e) => setNewPkgName(e.target.value)}
-                required
-                style={{ flex: 1, padding: '8px 10px', borderRadius: '8px', border: '1.5px solid #cbd5e1', fontSize: '13px', fontWeight: '600' }}
-              />
-              <input
-                type="number"
-                step="0.01"
-                placeholder="Preço (R$)"
-                value={newPkgPrice}
-                onChange={(e) => setNewPkgPrice(e.target.value)}
-                required
-                style={{ width: '96px', padding: '8px 10px', borderRadius: '8px', border: '1.5px solid #cbd5e1', fontSize: '13px', fontWeight: '600' }}
-              />
-              <button
-                type="submit"
-                style={{ padding: '8px 14px', borderRadius: '8px', border: 'none', background: '#6d28d9', color: '#ffffff', fontWeight: '800', fontSize: '13px', cursor: 'pointer' }}
-              >
-                + Add
-              </button>
+            <form onSubmit={handleAddPackagingType} style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '16px', padding: '12px', background: '#f8fafc', borderRadius: '12px', border: '1px solid #e2e8f0' }}>
+              <div style={{ display: 'flex', gap: '8px' }}>
+                <input
+                  type="text"
+                  placeholder="Nome (ex: Caixa P, Saco 50x60)"
+                  value={newPkgName}
+                  onChange={(e) => setNewPkgName(e.target.value)}
+                  required
+                  style={{ flex: 1, padding: '8px 10px', borderRadius: '8px', border: '1.5px solid #cbd5e1', fontSize: '13px', fontWeight: '600' }}
+                />
+                <input
+                  type="number"
+                  step="0.01"
+                  placeholder="Preço (R$)"
+                  value={newPkgPrice}
+                  onChange={(e) => setNewPkgPrice(e.target.value)}
+                  style={{ width: '96px', padding: '8px 10px', borderRadius: '8px', border: '1.5px solid #cbd5e1', fontSize: '13px', fontWeight: '600' }}
+                />
+              </div>
+              <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
+                <input
+                  type="number"
+                  step="0.1"
+                  placeholder="Larg (cm)"
+                  value={newPkgWidth}
+                  onChange={(e) => setNewPkgWidth(e.target.value)}
+                  style={{ flex: 1, padding: '7px 8px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '12px', fontWeight: '600' }}
+                />
+                <input
+                  type="number"
+                  step="0.1"
+                  placeholder="Comp (cm)"
+                  value={newPkgLength}
+                  onChange={(e) => setNewPkgLength(e.target.value)}
+                  style={{ flex: 1, padding: '7px 8px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '12px', fontWeight: '600' }}
+                />
+                <input
+                  type="number"
+                  step="0.1"
+                  placeholder="Alt (cm)"
+                  value={newPkgHeight}
+                  onChange={(e) => setNewPkgHeight(e.target.value)}
+                  style={{ flex: 1, padding: '7px 8px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '12px', fontWeight: '600' }}
+                />
+                <button
+                  type="submit"
+                  style={{ padding: '7px 14px', borderRadius: '8px', border: 'none', background: '#6d28d9', color: '#ffffff', fontWeight: '800', fontSize: '12px', cursor: 'pointer', whiteSpace: 'nowrap' }}
+                >
+                  + Add
+                </button>
+              </div>
+              <div style={{ fontSize: '11px', color: '#64748b' }}>
+                * Deixe Larg/Comp/Alt vazios para embalagens sem medida fixa (ex: Saco 50x60 ou Embalagem de Fábrica).
+              </div>
             </form>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', maxHeight: '260px', overflowY: 'auto' }}>
@@ -2180,33 +2242,41 @@ export default function ProductsCatalogView({
                   Nenhum tipo de embalagem cadastrado.
                 </div>
               ) : (
-                packagingTypes.map(pkg => (
-                  <div
-                    key={pkg.id}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      padding: '10px 12px',
-                      borderRadius: '10px',
-                      background: '#f8fafc',
-                      border: '1px solid #e2e8f0'
-                    }}
-                  >
-                    <div>
-                      <div style={{ fontSize: '13px', fontWeight: '700', color: '#0f172a' }}>{pkg.name}</div>
-                      <div style={{ fontSize: '12px', fontWeight: '700', color: '#6d28d9' }}>{formatBrlNumber(pkg.price)}</div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => handleDeletePackagingType(pkg.id)}
-                      style={{ border: 'none', background: '#fef2f2', color: '#ef4444', borderRadius: '8px', padding: '6px', cursor: 'pointer', display: 'flex' }}
-                      title="Remover"
+                packagingTypes.map(pkg => {
+                  const hasDims = (parseFloat(pkg.width) > 0) || (parseFloat(pkg.length) > 0) || (parseFloat(pkg.height) > 0);
+                  return (
+                    <div
+                      key={pkg.id}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        padding: '10px 12px',
+                        borderRadius: '10px',
+                        background: '#f8fafc',
+                        border: '1px solid #e2e8f0'
+                      }}
                     >
-                      <Trash2 size={14} />
-                    </button>
-                  </div>
-                ))
+                      <div>
+                        <div style={{ fontSize: '13px', fontWeight: '700', color: '#0f172a' }}>{pkg.name}</div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '2px' }}>
+                          <span style={{ fontSize: '12px', fontWeight: '700', color: '#6d28d9' }}>{formatBrlNumber(pkg.price)}</span>
+                          <span style={{ fontSize: '11px', color: '#64748b', fontWeight: '600' }}>
+                            {hasDims ? `${pkg.width || 0} × ${pkg.length || 0} × ${pkg.height || 0} cm` : 'Sem medida fixa (neutra)'}
+                          </span>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleDeletePackagingType(pkg.id)}
+                        style={{ border: 'none', background: '#fef2f2', color: '#ef4444', borderRadius: '8px', padding: '6px', cursor: 'pointer', display: 'flex' }}
+                        title="Remover"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+                  );
+                })
               )}
             </div>
           </div>
