@@ -975,13 +975,32 @@ function getProductsDataAsJson() {
   const idxSku = headers.indexOf('sku');
   const idxFoto = headers.findIndex(h => h.includes('foto') || h.includes('imagem') || h.includes('img') || h.includes('url'));
   const idxTitulo = headers.findIndex(h => h === 'produto' || h.includes('produto') || h.includes('titulo') || h.includes('título') || h.includes('nome'));
-  const idxCusto = headers.findIndex(h => h === 'custo' || h === 'preco' || h === 'preço' || h.includes('custo'));
+  const idxCusto = headers.findIndex(h => h === 'custo' || h === 'preco' || h === 'preço');
   const idxPrecoFabrica = headers.findIndex(h => h.includes('fabrica') || h.includes('fábrica'));
-  const idxEmbalagem = headers.findIndex(h => h.includes('embalagem') || h.includes('emb'));
-  const idxLargura = headers.indexOf('largura');
-  const idxComp = headers.findIndex(h => h.includes('comp'));
-  const idxAltura = headers.indexOf('altura');
-  const idxPeso = headers.indexOf('peso');
+  const idxEmbalagem = headers.findIndex(h => (h === 'embalagem' || h.includes('embalagem')) && !h.includes('tipo'));
+  const idxTipoEmbalagem = headers.findIndex(h => h.includes('tipo embalagem') || h === 'tipo_embalagem');
+  const idxCustoExtra = headers.findIndex(h => h.includes('custo extra') || h === 'custo_extra' || h === 'extra');
+  const idxNcm = headers.indexOf('ncm');
+  const idxCest = headers.indexOf('cest');
+
+  // Medidas Embalado (padrão)
+  const idxLargura = headers.findIndex(h => h === 'largura' || (h.includes('larg') && !h.includes('pronto')));
+  const idxComp = headers.findIndex(h => (h === 'comprimento' || h.includes('comp')) && !h.includes('pronto'));
+  const idxAltura = headers.findIndex(h => h === 'altura' || (h.includes('altura') && !h.includes('pronto')));
+  const idxPeso = headers.findIndex(h => h === 'peso' || (h.includes('peso') && !h.includes('pronto')));
+
+  // Medidas Pronto Uso
+  const idxLarguraPronto = headers.findIndex(h => h.includes('larg') && h.includes('pronto'));
+  const idxCompPronto = headers.findIndex(h => h.includes('comp') && h.includes('pronto'));
+  const idxAlturaPronto = headers.findIndex(h => h.includes('alt') && h.includes('pronto'));
+  const idxPesoPronto = headers.findIndex(h => h.includes('peso') && h.includes('pronto'));
+
+  // Colunas individuais de preços dos Marketplaces
+  const idxShopee = headers.findIndex(h => h === 'shopee' || h === 'preco shopee' || h === 'preço shopee');
+  const idxML = headers.findIndex(h => h === 'mercado livre' || h === 'mercadolivre' || h === 'ml' || h === 'preco ml');
+  const idxMagalu = headers.findIndex(h => h === 'magalu' || h === 'preco magalu' || h === 'preço magalu');
+  const idxAmazon = headers.findIndex(h => h === 'amazon' || h === 'preco amazon' || h === 'preço amazon');
+  const idxMlTipo = headers.findIndex(h => h === 'tipo ml' || h === 'ml tipo' || h === 'anuncio ml' || h === 'anúncio ml');
   const idxPrecos = headers.findIndex(h => h.includes('precos') || h.includes('channelprices') || h.includes('marketplaces_precos'));
 
   return rows.map((r, i) => {
@@ -992,16 +1011,9 @@ function getProductsDataAsJson() {
 
     const precoFabrica = idxPrecoFabrica !== -1 ? parseBrazilianNumber(r[idxPrecoFabrica]) : 0;
     const embalagem = idxEmbalagem !== -1 ? parseBrazilianNumber(r[idxEmbalagem]) : 0;
-    
-    // Regra: Preço = Preço Fábrica + Embalagem. Se existirem as colunas, calcula a soma como custo/preço
-    let finalCost = 0;
-    if (idxPrecoFabrica !== -1 || idxEmbalagem !== -1) {
-      finalCost = precoFabrica + embalagem;
-    }
-    // Se a soma for 0 ou as colunas não tiverem valor, usa o valor da coluna Custo/Preço existente
-    if (finalCost === 0 && idxCusto !== -1) {
-      finalCost = parseBrazilianNumber(r[idxCusto]);
-    }
+
+    // Exibe exatamente o valor da coluna Custo conforme está na planilha (sem sobrescrever com soma automática)
+    const finalCost = idxCusto !== -1 ? parseBrazilianNumber(r[idxCusto]) : 0;
 
     let channelPrices = {};
     if (idxPrecos !== -1 && r[idxPrecos]) {
@@ -1016,6 +1028,23 @@ function getProductsDataAsJson() {
       }
     }
 
+    // Colunas individuais de preço têm prioridade quando preenchidas
+    if (idxShopee !== -1 && r[idxShopee] !== '' && r[idxShopee] !== null && r[idxShopee] !== undefined) {
+      channelPrices.shopee = parseBrazilianNumber(r[idxShopee]);
+    }
+    if (idxML !== -1 && r[idxML] !== '' && r[idxML] !== null && r[idxML] !== undefined) {
+      channelPrices.mercadoLivre = parseBrazilianNumber(r[idxML]);
+    }
+    if (idxMagalu !== -1 && r[idxMagalu] !== '' && r[idxMagalu] !== null && r[idxMagalu] !== undefined) {
+      channelPrices.magalu = parseBrazilianNumber(r[idxMagalu]);
+    }
+    if (idxAmazon !== -1 && r[idxAmazon] !== '' && r[idxAmazon] !== null && r[idxAmazon] !== undefined) {
+      channelPrices.amazon = parseBrazilianNumber(r[idxAmazon]);
+    }
+
+    const mlListingTypeRaw = idxMlTipo !== -1 && r[idxMlTipo] ? String(r[idxMlTipo]).toLowerCase().trim() : '';
+    const mlListingType = mlListingTypeRaw === 'classico' || mlListingTypeRaw === 'clássico' || mlListingTypeRaw === 'c' ? 'classico' : 'premium';
+
     return {
       id: rawId || sku || ('prod_' + (i + 1)),
       sku: sku,
@@ -1025,10 +1054,19 @@ function getProductsDataAsJson() {
       cost: finalCost,
       factoryPrice: precoFabrica,
       packaging: embalagem,
+      packagingType: idxTipoEmbalagem !== -1 ? String(r[idxTipoEmbalagem] || '').trim() : '',
+      extraCost: idxCustoExtra !== -1 ? parseBrazilianNumber(r[idxCustoExtra]) : 0,
+      ncm: idxNcm !== -1 ? String(r[idxNcm] || '').trim() : '',
+      cest: idxCest !== -1 ? String(r[idxCest] || '').trim() : '',
       width: idxLargura !== -1 ? parseBrazilianNumber(r[idxLargura]) : 0,
       length: idxComp !== -1 ? parseBrazilianNumber(r[idxComp]) : 0,
       height: idxAltura !== -1 ? parseBrazilianNumber(r[idxAltura]) : 0,
       weight: idxPeso !== -1 ? parseBrazilianNumber(r[idxPeso]) : 0,
+      readyWidth: idxLarguraPronto !== -1 ? parseBrazilianNumber(r[idxLarguraPronto]) : 0,
+      readyLength: idxCompPronto !== -1 ? parseBrazilianNumber(r[idxCompPronto]) : 0,
+      readyHeight: idxAlturaPronto !== -1 ? parseBrazilianNumber(r[idxAlturaPronto]) : 0,
+      readyWeight: idxPesoPronto !== -1 ? parseBrazilianNumber(r[idxPesoPronto]) : 0,
+      mlListingType: mlListingType,
       channelPrices: channelPrices
     };
   });
@@ -1453,13 +1491,53 @@ function upsertProduct(prod) {
   const hasPrecosCol = headers.some(h => h.includes('precos') || h.includes('channelprices') || h.includes('marketplaces_precos'));
   const precosVal = JSON.stringify(prod.channelPrices || {});
 
-  // Mapeamento dinâmico de colunas para suportar 'Preço Fábrica', 'Embalagem', etc.
-  const idxColPrecoFabrica = headers.findIndex(h => h.includes('fabrica') || h.includes('fábrica'));
-  const idxColEmbalagem = headers.findIndex(h => h.includes('embalagem') || h.includes('emb'));
+  // Garante que as novas colunas existam no cabeçalho da aba Produtos
+  const requiredExtraCols = [
+    'Tipo Embalagem',
+    'Custo Extra',
+    'NCM',
+    'CEST',
+    'Largura Pronto Uso',
+    'Comprimento Pronto Uso',
+    'Altura Pronto Uso',
+    'Peso Pronto Uso',
+    'Shopee',
+    'Mercado Livre',
+    'Magalu',
+    'Amazon',
+    'Tipo ML'
+  ];
+  let headersChanged = false;
+  requiredExtraCols.forEach(colTitle => {
+    const colLower = colTitle.toLowerCase();
+    if (!headers.includes(colLower)) {
+      sheet.getRange(1, headers.length + 1).setValue(colTitle);
+      headers.push(colLower);
+      headersChanged = true;
+    }
+  });
 
-  // Se a planilha possuir colunas dedicadas como 'Preço Fábrica' e 'Embalagem', grava nelas
+  // Mapeamento dinâmico de colunas
+  const idxColPrecoFabrica = headers.findIndex(h => h.includes('fabrica') || h.includes('fábrica'));
+  const idxColEmbalagem = headers.findIndex(h => (h === 'embalagem' || h.includes('embalagem')) && !h.includes('tipo'));
+  const idxColTipoEmbalagem = headers.findIndex(h => h.includes('tipo embalagem') || h === 'tipo_embalagem');
+  const idxColCustoExtra = headers.findIndex(h => h.includes('custo extra') || h === 'custo_extra' || h === 'extra');
+  const idxColNcm = headers.indexOf('ncm');
+  const idxColCest = headers.indexOf('cest');
+  const idxColLargPronto = headers.findIndex(h => h.includes('larg') && h.includes('pronto'));
+  const idxColCompPronto = headers.findIndex(h => h.includes('comp') && h.includes('pronto'));
+  const idxColAltPronto = headers.findIndex(h => h.includes('alt') && h.includes('pronto'));
+  const idxColPesoPronto = headers.findIndex(h => h.includes('peso') && h.includes('pronto'));
+  const idxColShopee = headers.findIndex(h => h === 'shopee' || h === 'preco shopee' || h === 'preço shopee');
+  const idxColML = headers.findIndex(h => h === 'mercado livre' || h === 'mercadolivre' || h === 'ml' || h === 'preco ml');
+  const idxColMagalu = headers.findIndex(h => h === 'magalu' || h === 'preco magalu' || h === 'preço magalu');
+  const idxColAmazon = headers.findIndex(h => h === 'amazon' || h === 'preco amazon' || h === 'preço amazon');
+  const idxColMlTipo = headers.findIndex(h => h === 'tipo ml' || h === 'ml tipo' || h === 'anuncio ml' || h === 'anúncio ml');
+
+  const chPrices = prod.channelPrices || {};
+
+  // Se a planilha possuir colunas dedicadas, grava pontualmente em cada uma preservando fórmulas
   if (rowIndex > 0) {
-    // Atualização pontual nas colunas existentes para preservar a ordem e fórmulas da planilha
     const targetRow = rowIndex;
     if (idxSku !== -1 && prod.sku) sheet.getRange(targetRow, idxSku + 1).setValue(prod.sku);
     if (hasIdCol && idxId !== -1) sheet.getRange(targetRow, idxId + 1).setValue(finalId);
@@ -1470,27 +1548,56 @@ function upsertProduct(prod) {
     const idxFotoCol = headers.findIndex(h => h.includes('foto') || h.includes('imagem') || h.includes('img') || h.includes('url'));
     if (idxFotoCol !== -1) sheet.getRange(targetRow, idxFotoCol + 1).setValue(fotoVal);
     
-    const idxCustoCol = headers.findIndex(h => h === 'custo' || h === 'preco' || h === 'preço' || h.includes('custo'));
-    if (idxCustoCol !== -1) sheet.getRange(targetRow, idxCustoCol + 1).setValue(parseBrazilianNumber(prod.cost));
+    const idxCustoCol = headers.findIndex(h => h === 'custo' || h === 'preco' || h === 'preço');
+    if (idxCustoCol !== -1 && prod.cost !== undefined) {
+      const custoCell = sheet.getRange(targetRow, idxCustoCol + 1);
+      // Preserva fórmulas na coluna Custo caso já exista uma fórmula configurada na planilha
+      if (!custoCell.getFormula()) {
+        custoCell.setValue(parseBrazilianNumber(prod.cost));
+      }
+    }
 
     if (idxColPrecoFabrica !== -1 && (prod.factoryPrice !== undefined || prod.precoFabrica !== undefined)) {
-      sheet.getRange(targetRow, idxColPrecoFabrica + 1).setValue(parseBrazilianNumber(prod.factoryPrice || prod.precoFabrica || 0));
+      sheet.getRange(targetRow, idxColPrecoFabrica + 1).setValue(parseBrazilianNumber(prod.factoryPrice !== undefined ? prod.factoryPrice : prod.precoFabrica));
     }
     if (idxColEmbalagem !== -1 && (prod.packaging !== undefined || prod.embalagem !== undefined)) {
-      sheet.getRange(targetRow, idxColEmbalagem + 1).setValue(parseBrazilianNumber(prod.packaging || prod.embalagem || 0));
+      sheet.getRange(targetRow, idxColEmbalagem + 1).setValue(parseBrazilianNumber(prod.packaging !== undefined ? prod.packaging : prod.embalagem));
+    }
+    if (idxColTipoEmbalagem !== -1 && prod.packagingType !== undefined) {
+      sheet.getRange(targetRow, idxColTipoEmbalagem + 1).setValue(String(prod.packagingType || ''));
+    }
+    if (idxColCustoExtra !== -1 && prod.extraCost !== undefined) {
+      sheet.getRange(targetRow, idxColCustoExtra + 1).setValue(parseBrazilianNumber(prod.extraCost));
+    }
+    if (idxColNcm !== -1 && prod.ncm !== undefined) {
+      sheet.getRange(targetRow, idxColNcm + 1).setValue(String(prod.ncm || ''));
+    }
+    if (idxColCest !== -1 && prod.cest !== undefined) {
+      sheet.getRange(targetRow, idxColCest + 1).setValue(String(prod.cest || ''));
     }
 
-    const idxLargCol = headers.indexOf('largura');
-    if (idxLargCol !== -1) sheet.getRange(targetRow, idxLargCol + 1).setValue(parseBrazilianNumber(prod.width));
+    const idxLargCol = headers.findIndex(h => h === 'largura' || (h.includes('larg') && !h.includes('pronto')));
+    if (idxLargCol !== -1 && prod.width !== undefined) sheet.getRange(targetRow, idxLargCol + 1).setValue(parseBrazilianNumber(prod.width));
 
-    const idxCompCol = headers.findIndex(h => h.includes('comp'));
-    if (idxCompCol !== -1) sheet.getRange(targetRow, idxCompCol + 1).setValue(parseBrazilianNumber(prod.length));
+    const idxCompCol = headers.findIndex(h => (h === 'comprimento' || h.includes('comp')) && !h.includes('pronto'));
+    if (idxCompCol !== -1 && prod.length !== undefined) sheet.getRange(targetRow, idxCompCol + 1).setValue(parseBrazilianNumber(prod.length));
 
-    const idxAltCol = headers.indexOf('altura');
-    if (idxAltCol !== -1) sheet.getRange(targetRow, idxAltCol + 1).setValue(parseBrazilianNumber(prod.height));
+    const idxAltCol = headers.findIndex(h => h === 'altura' || (h.includes('altura') && !h.includes('pronto')));
+    if (idxAltCol !== -1 && prod.height !== undefined) sheet.getRange(targetRow, idxAltCol + 1).setValue(parseBrazilianNumber(prod.height));
 
-    const idxPesoCol = headers.indexOf('peso');
-    if (idxPesoCol !== -1) sheet.getRange(targetRow, idxPesoCol + 1).setValue(parseBrazilianNumber(prod.weight));
+    const idxPesoCol = headers.findIndex(h => h === 'peso' || (h.includes('peso') && !h.includes('pronto')));
+    if (idxPesoCol !== -1 && prod.weight !== undefined) sheet.getRange(targetRow, idxPesoCol + 1).setValue(parseBrazilianNumber(prod.weight));
+
+    if (idxColLargPronto !== -1 && prod.readyWidth !== undefined) sheet.getRange(targetRow, idxColLargPronto + 1).setValue(parseBrazilianNumber(prod.readyWidth));
+    if (idxColCompPronto !== -1 && prod.readyLength !== undefined) sheet.getRange(targetRow, idxColCompPronto + 1).setValue(parseBrazilianNumber(prod.readyLength));
+    if (idxColAltPronto !== -1 && prod.readyHeight !== undefined) sheet.getRange(targetRow, idxColAltPronto + 1).setValue(parseBrazilianNumber(prod.readyHeight));
+    if (idxColPesoPronto !== -1 && prod.readyWeight !== undefined) sheet.getRange(targetRow, idxColPesoPronto + 1).setValue(parseBrazilianNumber(prod.readyWeight));
+
+    if (idxColShopee !== -1 && chPrices.shopee !== undefined) sheet.getRange(targetRow, idxColShopee + 1).setValue(parseBrazilianNumber(chPrices.shopee));
+    if (idxColML !== -1 && chPrices.mercadoLivre !== undefined) sheet.getRange(targetRow, idxColML + 1).setValue(parseBrazilianNumber(chPrices.mercadoLivre));
+    if (idxColMagalu !== -1 && chPrices.magalu !== undefined) sheet.getRange(targetRow, idxColMagalu + 1).setValue(parseBrazilianNumber(chPrices.magalu));
+    if (idxColAmazon !== -1 && chPrices.amazon !== undefined) sheet.getRange(targetRow, idxColAmazon + 1).setValue(parseBrazilianNumber(chPrices.amazon));
+    if (idxColMlTipo !== -1 && prod.mlListingType !== undefined) sheet.getRange(targetRow, idxColMlTipo + 1).setValue(String(prod.mlListingType || 'premium'));
 
     const idxPrecosCol = headers.findIndex(h => h.includes('precos') || h.includes('channelprices') || h.includes('marketplaces_precos'));
     if (idxPrecosCol !== -1) sheet.getRange(targetRow, idxPrecosCol + 1).setValue(precosVal);
@@ -1503,12 +1610,25 @@ function upsertProduct(prod) {
       else if (h === 'produto' || h.includes('produto') || h.includes('titulo') || h.includes('título') || h.includes('nome')) newRow[colIdx] = prodNomeVal;
       else if (h.includes('foto') || h.includes('imagem') || h.includes('img') || h.includes('url')) newRow[colIdx] = fotoVal;
       else if (h.includes('fabrica') || h.includes('fábrica')) newRow[colIdx] = parseBrazilianNumber(prod.factoryPrice || prod.precoFabrica || 0);
-      else if (h.includes('embalagem') || h.includes('emb')) newRow[colIdx] = parseBrazilianNumber(prod.packaging || prod.embalagem || 0);
-      else if (h === 'custo' || h === 'preco' || h === 'preço' || h.includes('custo')) newRow[colIdx] = parseBrazilianNumber(prod.cost);
-      else if (h === 'largura') newRow[colIdx] = parseBrazilianNumber(prod.width);
-      else if (h.includes('comp')) newRow[colIdx] = parseBrazilianNumber(prod.length);
-      else if (h === 'altura') newRow[colIdx] = parseBrazilianNumber(prod.height);
-      else if (h === 'peso') newRow[colIdx] = parseBrazilianNumber(prod.weight);
+      else if (h.includes('tipo embalagem') || h === 'tipo_embalagem') newRow[colIdx] = String(prod.packagingType || '');
+      else if ((h === 'embalagem' || h.includes('embalagem')) && !h.includes('tipo')) newRow[colIdx] = parseBrazilianNumber(prod.packaging || prod.embalagem || 0);
+      else if (h.includes('custo extra') || h === 'custo_extra' || h === 'extra') newRow[colIdx] = parseBrazilianNumber(prod.extraCost || 0);
+      else if (h === 'ncm') newRow[colIdx] = String(prod.ncm || '');
+      else if (h === 'cest') newRow[colIdx] = String(prod.cest || '');
+      else if (h === 'custo' || h === 'preco' || h === 'preço') newRow[colIdx] = parseBrazilianNumber(prod.cost);
+      else if (h.includes('larg') && h.includes('pronto')) newRow[colIdx] = parseBrazilianNumber(prod.readyWidth || 0);
+      else if (h.includes('comp') && h.includes('pronto')) newRow[colIdx] = parseBrazilianNumber(prod.readyLength || 0);
+      else if (h.includes('alt') && h.includes('pronto')) newRow[colIdx] = parseBrazilianNumber(prod.readyHeight || 0);
+      else if (h.includes('peso') && h.includes('pronto')) newRow[colIdx] = parseBrazilianNumber(prod.readyWeight || 0);
+      else if (h === 'largura' || (h.includes('larg') && !h.includes('pronto'))) newRow[colIdx] = parseBrazilianNumber(prod.width);
+      else if ((h === 'comprimento' || h.includes('comp')) && !h.includes('pronto')) newRow[colIdx] = parseBrazilianNumber(prod.length);
+      else if (h === 'altura' || (h.includes('altura') && !h.includes('pronto'))) newRow[colIdx] = parseBrazilianNumber(prod.height);
+      else if (h === 'peso' || (h.includes('peso') && !h.includes('pronto'))) newRow[colIdx] = parseBrazilianNumber(prod.weight);
+      else if (h === 'shopee' || h === 'preco shopee' || h === 'preço shopee') newRow[colIdx] = chPrices.shopee !== undefined ? parseBrazilianNumber(chPrices.shopee) : '';
+      else if (h === 'mercado livre' || h === 'mercadolivre' || h === 'ml' || h === 'preco ml') newRow[colIdx] = chPrices.mercadoLivre !== undefined ? parseBrazilianNumber(chPrices.mercadoLivre) : '';
+      else if (h === 'magalu' || h === 'preco magalu' || h === 'preço magalu') newRow[colIdx] = chPrices.magalu !== undefined ? parseBrazilianNumber(chPrices.magalu) : '';
+      else if (h === 'amazon' || h === 'preco amazon' || h === 'preço amazon') newRow[colIdx] = chPrices.amazon !== undefined ? parseBrazilianNumber(chPrices.amazon) : '';
+      else if (h === 'tipo ml' || h === 'ml tipo' || h === 'anuncio ml' || h === 'anúncio ml') newRow[colIdx] = String(prod.mlListingType || 'premium');
       else if (h.includes('precos') || h.includes('channelprices') || h.includes('marketplaces_precos')) newRow[colIdx] = precosVal;
     });
 
