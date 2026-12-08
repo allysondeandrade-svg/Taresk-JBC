@@ -1015,6 +1015,7 @@ function getProductsDataAsJson() {
   const idxML = headers.findIndex(h => h === 'mercado livre' || h === 'mercadolivre' || h === 'ml' || h === 'preco ml');
   const idxMagalu = headers.findIndex(h => h === 'magalu' || h === 'preco magalu' || h === 'preço magalu');
   const idxAmazon = headers.findIndex(h => h === 'amazon' || h === 'preco amazon' || h === 'preço amazon');
+  const idxPdv = headers.findIndex(h => h === 'ponto de venda' || h === 'pdv' || h === 'preco pdv');
   const idxMlTipo = headers.findIndex(h => h === 'tipo ml' || h === 'ml tipo' || h === 'anuncio ml' || h === 'anúncio ml');
   const idxPrecos = headers.findIndex(h => h.includes('precos') || h.includes('channelprices') || h.includes('marketplaces_precos'));
 
@@ -1055,6 +1056,9 @@ function getProductsDataAsJson() {
     }
     if (idxAmazon !== -1 && r[idxAmazon] !== '' && r[idxAmazon] !== null && r[idxAmazon] !== undefined) {
       channelPrices.amazon = parseBrazilianNumber(r[idxAmazon]);
+    }
+    if (idxPdv !== -1 && r[idxPdv] !== '' && r[idxPdv] !== null && r[idxPdv] !== undefined) {
+      channelPrices.pontoVenda = parseBrazilianNumber(r[idxPdv]);
     }
 
     const mlListingTypeRaw = idxMlTipo !== -1 && r[idxMlTipo] ? String(r[idxMlTipo]).toLowerCase().trim() : '';
@@ -1521,6 +1525,7 @@ function upsertProduct(prod) {
     'Mercado Livre',
     'Magalu',
     'Amazon',
+    'Ponto de Venda',
     'Tipo ML'
   ];
   let headersChanged = false;
@@ -1548,6 +1553,7 @@ function upsertProduct(prod) {
   const idxColML = headers.findIndex(h => h === 'mercado livre' || h === 'mercadolivre' || h === 'ml' || h === 'preco ml');
   const idxColMagalu = headers.findIndex(h => h === 'magalu' || h === 'preco magalu' || h === 'preço magalu');
   const idxColAmazon = headers.findIndex(h => h === 'amazon' || h === 'preco amazon' || h === 'preço amazon');
+  const idxColPdv = headers.findIndex(h => h === 'ponto de venda' || h === 'pdv' || h === 'preco pdv');
   const idxColMlTipo = headers.findIndex(h => h === 'tipo ml' || h === 'ml tipo' || h === 'anuncio ml' || h === 'anúncio ml');
 
   const chPrices = prod.channelPrices || {};
@@ -1613,6 +1619,7 @@ function upsertProduct(prod) {
     if (idxColML !== -1 && chPrices.mercadoLivre !== undefined) sheet.getRange(targetRow, idxColML + 1).setValue(parseBrazilianNumber(chPrices.mercadoLivre));
     if (idxColMagalu !== -1 && chPrices.magalu !== undefined) sheet.getRange(targetRow, idxColMagalu + 1).setValue(parseBrazilianNumber(chPrices.magalu));
     if (idxColAmazon !== -1 && chPrices.amazon !== undefined) sheet.getRange(targetRow, idxColAmazon + 1).setValue(parseBrazilianNumber(chPrices.amazon));
+    if (idxColPdv !== -1 && chPrices.pontoVenda !== undefined) sheet.getRange(targetRow, idxColPdv + 1).setValue(parseBrazilianNumber(chPrices.pontoVenda));
     if (idxColMlTipo !== -1 && prod.mlListingType !== undefined) sheet.getRange(targetRow, idxColMlTipo + 1).setValue(String(prod.mlListingType || 'premium'));
 
     const idxPrecosCol = headers.findIndex(h => h.includes('precos') || h.includes('channelprices') || h.includes('marketplaces_precos'));
@@ -1644,6 +1651,7 @@ function upsertProduct(prod) {
       else if (h === 'mercado livre' || h === 'mercadolivre' || h === 'ml' || h === 'preco ml') newRow[colIdx] = chPrices.mercadoLivre !== undefined ? parseBrazilianNumber(chPrices.mercadoLivre) : '';
       else if (h === 'magalu' || h === 'preco magalu' || h === 'preço magalu') newRow[colIdx] = chPrices.magalu !== undefined ? parseBrazilianNumber(chPrices.magalu) : '';
       else if (h === 'amazon' || h === 'preco amazon' || h === 'preço amazon') newRow[colIdx] = chPrices.amazon !== undefined ? parseBrazilianNumber(chPrices.amazon) : '';
+      else if (h === 'ponto de venda' || h === 'pdv' || h === 'preco pdv') newRow[colIdx] = chPrices.pontoVenda !== undefined ? parseBrazilianNumber(chPrices.pontoVenda) : '';
       else if (h === 'tipo ml' || h === 'ml tipo' || h === 'anuncio ml' || h === 'anúncio ml') newRow[colIdx] = String(prod.mlListingType || 'premium');
       else if (h.includes('precos') || h.includes('channelprices') || h.includes('marketplaces_precos')) newRow[colIdx] = precosVal;
     });

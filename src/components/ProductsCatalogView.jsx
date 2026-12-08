@@ -95,13 +95,14 @@ export default function ProductsCatalogView({
     prontoUso: ['prontoLarg', 'prontoComp', 'prontoAltura', 'prontoPeso'],
     extras: ['embalagem', 'custoExtra'],
     fiscal: ['ncm', 'cest'],
-    marketplaces: ['shopee', 'mercadoLivre', 'magalu', 'amazon']
+    marketplaces: ['shopee', 'mercadoLivre', 'magalu', 'amazon', 'pontoVenda']
   };
 
+  // Padrão inicial caso o usuário ainda não tenha personalizado: Foto, SKU, Custo e Embalado
   const DEFAULT_VISIBLE_COLS = {
     foto: true,
     sku: true,
-    produto: true,
+    produto: false,
     custo: true,
     embLarg: true,
     embComp: true,
@@ -115,26 +116,44 @@ export default function ProductsCatalogView({
     custoExtra: false,
     ncm: false,
     cest: false,
-    shopee: true,
-    mercadoLivre: true,
-    magalu: true,
-    amazon: true
+    shopee: false,
+    mercadoLivre: false,
+    magalu: false,
+    amazon: false,
+    pontoVenda: false
   };
 
-  // Controle de visibilidade individual de cada coluna (persistido no localStorage)
+  // Chave única por usuário para cada pessoa salvar sua própria visualização de colunas
+  const userColsStorageKey = `taresk_products_visible_cols_${String(currentUser?.email || currentUser?.name || 'default').toLowerCase().trim()}`;
+
+  // Controle de visibilidade individual de cada coluna (persistido por usuário no localStorage)
   const [visibleCols, setVisibleCols] = useState(() => {
     try {
-      const saved = localStorage.getItem('taresk_products_visible_cols');
+      const saved = localStorage.getItem(userColsStorageKey);
       if (saved) return { ...DEFAULT_VISIBLE_COLS, ...JSON.parse(saved) };
     } catch (e) {}
     return DEFAULT_VISIBLE_COLS;
   });
   const [isColsMenuOpen, setIsColsMenuOpen] = useState(false);
 
+  // Recarrega a preferência de colunas quando trocar de usuário logado
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(userColsStorageKey);
+      if (saved) {
+        setVisibleCols({ ...DEFAULT_VISIBLE_COLS, ...JSON.parse(saved) });
+      } else {
+        setVisibleCols(DEFAULT_VISIBLE_COLS);
+      }
+    } catch (e) {
+      setVisibleCols(DEFAULT_VISIBLE_COLS);
+    }
+  }, [userColsStorageKey]);
+
   const persistVisibleCols = (next) => {
     setVisibleCols(next);
     try {
-      localStorage.setItem('taresk_products_visible_cols', JSON.stringify(next));
+      localStorage.setItem(userColsStorageKey, JSON.stringify(next));
     } catch (e) {}
   };
 
@@ -473,6 +492,29 @@ export default function ProductsCatalogView({
       calcFn = (p, c, pObj) => calculateAmazon(p, c, pObj, 12.5);
     } else if (channelKey === 'magalu') {
       calcFn = (p, c, pObj) => calculateMagalu(p, c, pObj, 18.0);
+    } else if (channelKey === 'pontoVenda') {
+      calcFn = (p, c) => {
+        const preco = parseFloat(p) || 0;
+        const custoVal = parseFloat(c) || 0;
+        const recebido = preco;
+        const lucroBruto = recebido - custoVal;
+        const commission = lucroBruto > 0 ? lucroBruto * 0.25 : 0;
+        const lucroLiquido = lucroBruto - commission;
+        const margemLiquida = preco > 0 ? (lucroLiquido / preco) * 100 : 0;
+        return {
+          price: preco,
+          feeRate: 0,
+          tarifaValor: 0,
+          fixedFee: 0,
+          frete: 0,
+          recebido,
+          custo: custoVal,
+          lucroBruto,
+          commission,
+          lucroLiquido,
+          margemLiquida
+        };
+      };
     }
 
     let finalPrice = 0;
@@ -1049,6 +1091,7 @@ export default function ProductsCatalogView({
 
                 {[
                   {
+                    groupKey: 'basico',
                     title: 'Básico',
                     items: [
                       { key: 'foto', label: 'Foto' },
@@ -1058,6 +1101,7 @@ export default function ProductsCatalogView({
                     ]
                   },
                   {
+                    groupKey: 'embalado',
                     title: 'Medidas Embalado',
                     items: [
                       { key: 'embLarg', label: 'Largura (Embalado)' },
@@ -1067,6 +1111,7 @@ export default function ProductsCatalogView({
                     ]
                   },
                   {
+                    groupKey: 'prontoUso',
                     title: 'Medidas Pronto Uso',
                     items: [
                       { key: 'prontoLarg', label: 'Largura (Pronto Uso)' },
@@ -1076,6 +1121,7 @@ export default function ProductsCatalogView({
                     ]
                   },
                   {
+                    groupKey: 'extras',
                     title: 'Embalagem & Extras',
                     items: [
                       { key: 'embalagem', label: 'Embalagem' },
@@ -1083,6 +1129,7 @@ export default function ProductsCatalogView({
                     ]
                   },
                   {
+                    groupKey: 'fiscal',
                     title: 'Fiscal',
                     items: [
                       { key: 'ncm', label: 'NCM' },
@@ -1090,19 +1137,43 @@ export default function ProductsCatalogView({
                     ]
                   },
                   {
+                    groupKey: 'marketplaces',
                     title: 'Marketplaces',
                     items: [
                       { key: 'shopee', label: 'Shopee' },
                       { key: 'mercadoLivre', label: 'Mercado Livre' },
                       { key: 'magalu', label: 'Magalu' },
-                      { key: 'amazon', label: 'Amazon' }
+                      { key: 'amazon', label: 'Amazon' },
+                      { key: 'pontoVenda', label: 'Ponto de Venda' }
                     ]
                   }
                 ].map(section => (
                   <div key={section.title} style={{ marginBottom: '10px' }}>
-                    <div style={{ fontSize: '10px', fontWeight: '800', color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.4px', marginBottom: '4px' }}>
-                      {section.title}
-                    </div>
+                    <button
+                      type="button"
+                      onClick={() => toggleColumnGroup(section.groupKey)}
+                      title={`Clique para marcar/desmarcar todo o grupo ${section.title}`}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        width: '100%',
+                        border: 'none',
+                        background: 'transparent',
+                        padding: '3px 4px',
+                        marginBottom: '4px',
+                        cursor: 'pointer',
+                        borderRadius: '6px',
+                        textAlign: 'left'
+                      }}
+                    >
+                      <span style={{ fontSize: '10px', fontWeight: '800', color: '#6d28d9', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
+                        {section.title}
+                      </span>
+                      <span style={{ fontSize: '10px', fontWeight: '700', color: '#94a3b8' }}>
+                        {section.items.every(i => !!visibleCols[i.key]) ? 'Desmarcar' : 'Todos'}
+                      </span>
+                    </button>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
                       {section.items.map(col => (
                         <label
@@ -1192,23 +1263,23 @@ export default function ProductsCatalogView({
                 </th>
               )}
               {visibleCols.embLarg && (
-                <th style={{ padding: '16px 6px', fontSize: '12px', fontWeight: '700', color: '#0f172a', whiteSpace: 'nowrap', textAlign: 'center' }} title="Medidas Embalado">
-                  Larg <span style={{ fontSize: '10px', color: '#64748b', display: 'block', fontWeight: '600' }}>Embalado</span>
+                <th style={{ padding: '16px 6px', fontSize: '12px', fontWeight: '700', color: '#b45309', whiteSpace: 'nowrap', textAlign: 'center', background: '#fffbeb' }} title="Medidas Embalado">
+                  Larg <span style={{ fontSize: '10px', color: '#d97706', display: 'block', fontWeight: '600' }}>Embalado</span>
                 </th>
               )}
               {visibleCols.embComp && (
-                <th style={{ padding: '16px 6px', fontSize: '12px', fontWeight: '700', color: '#0f172a', whiteSpace: 'nowrap', textAlign: 'center' }} title="Medidas Embalado">
-                  Comp <span style={{ fontSize: '10px', color: '#64748b', display: 'block', fontWeight: '600' }}>Embalado</span>
+                <th style={{ padding: '16px 6px', fontSize: '12px', fontWeight: '700', color: '#b45309', whiteSpace: 'nowrap', textAlign: 'center', background: '#fffbeb' }} title="Medidas Embalado">
+                  Comp <span style={{ fontSize: '10px', color: '#d97706', display: 'block', fontWeight: '600' }}>Embalado</span>
                 </th>
               )}
               {visibleCols.embAltura && (
-                <th style={{ padding: '16px 6px', fontSize: '12px', fontWeight: '700', color: '#0f172a', whiteSpace: 'nowrap', textAlign: 'center' }} title="Medidas Embalado">
-                  Altura <span style={{ fontSize: '10px', color: '#64748b', display: 'block', fontWeight: '600' }}>Embalado</span>
+                <th style={{ padding: '16px 6px', fontSize: '12px', fontWeight: '700', color: '#b45309', whiteSpace: 'nowrap', textAlign: 'center', background: '#fffbeb' }} title="Medidas Embalado">
+                  Altura <span style={{ fontSize: '10px', color: '#d97706', display: 'block', fontWeight: '600' }}>Embalado</span>
                 </th>
               )}
               {visibleCols.embPeso && (
-                <th style={{ padding: '16px 6px', fontSize: '12px', fontWeight: '700', color: '#0f172a', whiteSpace: 'nowrap', textAlign: 'center' }} title="Medidas Embalado">
-                  Peso <span style={{ fontSize: '10px', color: '#64748b', display: 'block', fontWeight: '600' }}>Embalado</span>
+                <th style={{ padding: '16px 6px', fontSize: '12px', fontWeight: '700', color: '#b45309', whiteSpace: 'nowrap', textAlign: 'center', background: '#fffbeb' }} title="Medidas Embalado">
+                  Peso <span style={{ fontSize: '10px', color: '#d97706', display: 'block', fontWeight: '600' }}>Embalado</span>
                 </th>
               )}
               {visibleCols.prontoLarg && (
@@ -1252,31 +1323,36 @@ export default function ProductsCatalogView({
                 </th>
               )}
               {visibleCols.shopee && (
-                <th style={{ padding: '10px 10px', textAlign: 'center', whiteSpace: 'nowrap' }}>
+                <th style={{ padding: '10px 10px', textAlign: 'center', whiteSpace: 'nowrap', background: '#ecfdf5' }}>
                   <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
                     <img src="./icon_shopee.png" alt="Shopee" title="Shopee" style={{ width: '28px', height: '28px', objectFit: 'contain', borderRadius: '6px' }} onError={(e) => { e.currentTarget.style.display = 'none'; }} />
                   </div>
                 </th>
               )}
               {visibleCols.mercadoLivre && (
-                <th style={{ padding: '10px 10px', textAlign: 'center', whiteSpace: 'nowrap' }}>
+                <th style={{ padding: '10px 10px', textAlign: 'center', whiteSpace: 'nowrap', background: '#ecfdf5' }}>
                   <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
                     <img src="./icon_mercadolivre.png" alt="Mercado Livre" title="Mercado Livre" style={{ width: '28px', height: '28px', objectFit: 'contain', borderRadius: '6px' }} onError={(e) => { e.currentTarget.style.display = 'none'; }} />
                   </div>
                 </th>
               )}
               {visibleCols.magalu && (
-                <th style={{ padding: '10px 10px', textAlign: 'center', whiteSpace: 'nowrap' }}>
+                <th style={{ padding: '10px 10px', textAlign: 'center', whiteSpace: 'nowrap', background: '#ecfdf5' }}>
                   <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
                     <img src="./icon_magalu.png" alt="Magalu" title="Magalu" style={{ width: '28px', height: '28px', objectFit: 'contain', borderRadius: '6px' }} onError={(e) => { e.currentTarget.style.display = 'none'; }} />
                   </div>
                 </th>
               )}
               {visibleCols.amazon && (
-                <th style={{ padding: '10px 10px', textAlign: 'center', whiteSpace: 'nowrap' }}>
+                <th style={{ padding: '10px 10px', textAlign: 'center', whiteSpace: 'nowrap', background: '#ecfdf5' }}>
                   <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
                     <img src="./icon_amazon.png" alt="Amazon" title="Amazon" style={{ width: '28px', height: '28px', objectFit: 'contain', borderRadius: '6px' }} onError={(e) => { e.currentTarget.style.display = 'none'; }} />
                   </div>
+                </th>
+              )}
+              {visibleCols.pontoVenda && (
+                <th style={{ padding: '10px 10px', fontSize: '12px', fontWeight: '800', color: '#047857', textAlign: 'center', whiteSpace: 'nowrap', background: '#ecfdf5' }}>
+                  PDV <span style={{ fontSize: '10px', color: '#059669', display: 'block', fontWeight: '600' }}>Ponto de Venda</span>
                 </th>
               )}
               <th style={{ padding: '16px 20px', fontSize: '13px', fontWeight: '700', color: '#64748b', textAlign: 'right', whiteSpace: 'nowrap' }}>
@@ -1508,7 +1584,7 @@ export default function ProductsCatalogView({
                     {/* Grupo EMBALADO (Larg, Comp, Altura, Peso) */}
                     {visibleCols.embLarg && (
                         <td
-                          style={{ padding: '16px 6px', whiteSpace: 'nowrap', textAlign: 'center' }}
+                          style={{ padding: '16px 6px', whiteSpace: 'nowrap', textAlign: 'center', background: '#fffdf5' }}
                           onMouseEnter={() => setHoveredCopyKey(`${prod.id}-width`)}
                           onMouseLeave={() => setHoveredCopyKey(prev => (prev === `${prod.id}-width` ? null : prev))}
                         >
@@ -1516,7 +1592,7 @@ export default function ProductsCatalogView({
                             <input type="number" step="0.1" value={editForm.width} onChange={(e) => setEditForm({ ...editForm, width: e.target.value })} style={{ width: '56px', padding: '4px 6px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13px', fontWeight: '600', textAlign: 'center' }} />
                           ) : (
                             <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                              <span style={{ fontSize: '13px', fontWeight: '600', color: '#334155', whiteSpace: 'nowrap' }}>{prod.width || 0} cm</span>
+                              <span style={{ fontSize: '13px', fontWeight: '600', color: '#92400e', whiteSpace: 'nowrap' }}>{prod.width || 0} cm</span>
                               {renderCopyButton(`${prod.id}-width`, prod.width || 0)}
                             </div>
                           )}
@@ -1524,7 +1600,7 @@ export default function ProductsCatalogView({
                     )}
                     {visibleCols.embComp && (
                         <td
-                          style={{ padding: '16px 6px', whiteSpace: 'nowrap', textAlign: 'center' }}
+                          style={{ padding: '16px 6px', whiteSpace: 'nowrap', textAlign: 'center', background: '#fffdf5' }}
                           onMouseEnter={() => setHoveredCopyKey(`${prod.id}-length`)}
                           onMouseLeave={() => setHoveredCopyKey(prev => (prev === `${prod.id}-length` ? null : prev))}
                         >
@@ -1532,7 +1608,7 @@ export default function ProductsCatalogView({
                             <input type="number" step="0.1" value={editForm.length} onChange={(e) => setEditForm({ ...editForm, length: e.target.value })} style={{ width: '56px', padding: '4px 6px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13px', fontWeight: '600', textAlign: 'center' }} />
                           ) : (
                             <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                              <span style={{ fontSize: '13px', fontWeight: '600', color: '#334155', whiteSpace: 'nowrap' }}>{prod.length || 0} cm</span>
+                              <span style={{ fontSize: '13px', fontWeight: '600', color: '#92400e', whiteSpace: 'nowrap' }}>{prod.length || 0} cm</span>
                               {renderCopyButton(`${prod.id}-length`, prod.length || 0)}
                             </div>
                           )}
@@ -1540,7 +1616,7 @@ export default function ProductsCatalogView({
                     )}
                     {visibleCols.embAltura && (
                         <td
-                          style={{ padding: '16px 6px', whiteSpace: 'nowrap', textAlign: 'center' }}
+                          style={{ padding: '16px 6px', whiteSpace: 'nowrap', textAlign: 'center', background: '#fffdf5' }}
                           onMouseEnter={() => setHoveredCopyKey(`${prod.id}-height`)}
                           onMouseLeave={() => setHoveredCopyKey(prev => (prev === `${prod.id}-height` ? null : prev))}
                         >
@@ -1548,7 +1624,7 @@ export default function ProductsCatalogView({
                             <input type="number" step="0.1" value={editForm.height} onChange={(e) => setEditForm({ ...editForm, height: e.target.value })} style={{ width: '56px', padding: '4px 6px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13px', fontWeight: '600', textAlign: 'center' }} />
                           ) : (
                             <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                              <span style={{ fontSize: '13px', fontWeight: '600', color: '#334155', whiteSpace: 'nowrap' }}>{prod.height || 0} cm</span>
+                              <span style={{ fontSize: '13px', fontWeight: '600', color: '#92400e', whiteSpace: 'nowrap' }}>{prod.height || 0} cm</span>
                               {renderCopyButton(`${prod.id}-height`, prod.height || 0)}
                             </div>
                           )}
@@ -1556,7 +1632,7 @@ export default function ProductsCatalogView({
                     )}
                     {visibleCols.embPeso && (
                         <td
-                          style={{ padding: '16px 6px', whiteSpace: 'nowrap', textAlign: 'center' }}
+                          style={{ padding: '16px 6px', whiteSpace: 'nowrap', textAlign: 'center', background: '#fffdf5' }}
                           onMouseEnter={() => setHoveredCopyKey(`${prod.id}-weight`)}
                           onMouseLeave={() => setHoveredCopyKey(prev => (prev === `${prod.id}-weight` ? null : prev))}
                         >
@@ -1564,7 +1640,7 @@ export default function ProductsCatalogView({
                             <input type="number" step="0.01" value={editForm.weight} onChange={(e) => setEditForm({ ...editForm, weight: e.target.value })} style={{ width: '58px', padding: '4px 6px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13px', fontWeight: '600', textAlign: 'center' }} />
                           ) : (
                             <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                              <span style={{ fontSize: '13px', fontWeight: '600', color: '#334155', whiteSpace: 'nowrap' }}>{prod.weight || 0} kg</span>
+                              <span style={{ fontSize: '13px', fontWeight: '600', color: '#92400e', whiteSpace: 'nowrap' }}>{prod.weight || 0} kg</span>
                               {renderCopyButton(`${prod.id}-weight`, prod.weight || 0)}
                             </div>
                           )}
@@ -1710,10 +1786,10 @@ export default function ProductsCatalogView({
                         </td>
                     )}
 
-                    {/* Grupo MARKETPLACES (Shopee, Mercado Livre C/P, Magalu, Amazon) */}
+                    {/* Grupo MARKETPLACES (Shopee, Mercado Livre C/P, Magalu, Amazon, Ponto de Venda) */}
                     {visibleCols.shopee && (
                     <td
-                      style={{ padding: '12px 10px', textAlign: 'center', whiteSpace: 'nowrap', position: 'relative' }}
+                      style={{ padding: '12px 10px', textAlign: 'center', whiteSpace: 'nowrap', position: 'relative', background: '#f7fef9' }}
                       onMouseEnter={() => {
                         setHoveredCopyKey(`${prod.id}-shopee`);
                         setHoveredTooltipKey(`${prod.id}-shopee-tip`);
@@ -1801,7 +1877,7 @@ export default function ProductsCatalogView({
                     {/* Coluna MERCADO LIVRE (Preço R$ 00,00, Clássico/Premium e Margem) */}
                     {visibleCols.mercadoLivre && (
                     <td
-                      style={{ padding: '12px 10px', textAlign: 'center', whiteSpace: 'nowrap', position: 'relative' }}
+                      style={{ padding: '12px 10px', textAlign: 'center', whiteSpace: 'nowrap', position: 'relative', background: '#f7fef9' }}
                       onMouseEnter={() => {
                         setHoveredCopyKey(`${prod.id}-ml`);
                         setHoveredTooltipKey(`${prod.id}-ml-tip`);
@@ -1909,7 +1985,7 @@ export default function ProductsCatalogView({
                     {/* Coluna MAGALU (Preço R$ 00,00 e Margem 00% com regras da precificadora) */}
                     {visibleCols.magalu && (
                     <td
-                      style={{ padding: '12px 10px', textAlign: 'center', whiteSpace: 'nowrap', position: 'relative' }}
+                      style={{ padding: '12px 10px', textAlign: 'center', whiteSpace: 'nowrap', position: 'relative', background: '#f7fef9' }}
                       onMouseEnter={() => {
                         setHoveredCopyKey(`${prod.id}-magalu`);
                         setHoveredTooltipKey(`${prod.id}-magalu-tip`);
@@ -1997,7 +2073,7 @@ export default function ProductsCatalogView({
                     {/* Coluna AMAZON (Preço R$ 00,00 e Margem 00% com regras da precificadora) */}
                     {visibleCols.amazon && (
                     <td
-                      style={{ padding: '12px 10px', textAlign: 'center', whiteSpace: 'nowrap', position: 'relative' }}
+                      style={{ padding: '12px 10px', textAlign: 'center', whiteSpace: 'nowrap', position: 'relative', background: '#f7fef9' }}
                       onMouseEnter={() => {
                         setHoveredCopyKey(`${prod.id}-amazon`);
                         setHoveredTooltipKey(`${prod.id}-amazon-tip`);
@@ -2081,7 +2157,60 @@ export default function ProductsCatalogView({
                     </td>
                     )}
 
-                    {/* Ações: Editar, Excluir como na imagem */}
+                    {/* Coluna PONTO DE VENDA (PDV) */}
+                    {visibleCols.pontoVenda && (
+                    <td
+                      style={{ padding: '12px 10px', textAlign: 'center', whiteSpace: 'nowrap', position: 'relative', background: '#f7fef9' }}
+                      onMouseEnter={() => {
+                        setHoveredCopyKey(`${prod.id}-pdv`);
+                        setHoveredTooltipKey(`${prod.id}-pdv-tip`);
+                      }}
+                      onMouseLeave={() => {
+                        setHoveredCopyKey(prev => (prev === `${prod.id}-pdv` ? null : prev));
+                        setHoveredTooltipKey(prev => (prev === `${prod.id}-pdv-tip` ? null : prev));
+                      }}
+                    >
+                      {(() => {
+                        const { price, margin, calc } = getProductPriceAndMargin(prod, 'pontoVenda');
+                        const badgeStyle = getMarginBadgeStyle(margin);
+                        const priceFormatted = price > 0 ? price.toFixed(2).replace('.', ',') : '';
+                        return (
+                          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '3px' }}>
+                            {hoveredTooltipKey === `${prod.id}-pdv-tip` && renderPriceBreakdownTooltip('Ponto de Venda (PDV)', calc, prod.cost || 0, openTooltipBelow)}
+                            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '2px', cursor: 'pointer' }}>
+                              <span style={{ fontSize: '13px', fontWeight: '600', color: '#0f172a' }}>R$</span>
+                              <input
+                                type="text"
+                                defaultValue={priceFormatted}
+                                placeholder="0,00"
+                                onBlur={(e) => {
+                                  e.currentTarget.style.border = '1px solid transparent';
+                                  e.currentTarget.style.background = 'transparent';
+                                  e.currentTarget.style.boxShadow = 'none';
+                                  const val = parseFloat(e.target.value.replace(/\./g, '').replace(',', '.')) || 0;
+                                  handleUpdateProductPrice(prod.id, 'pontoVenda', val);
+                                }}
+                                onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
+                                style={{ width: '52px', padding: '3px 4px', margin: 0, borderRadius: '6px', border: '1px solid transparent', background: 'transparent', fontSize: '13px', fontWeight: '600', color: '#0f172a', textAlign: 'left', outline: 'none', fontFamily: 'inherit', transition: 'all 0.15s ease' }}
+                                onFocus={(e) => {
+                                  e.currentTarget.style.border = '1px solid #cbd5e1';
+                                  e.currentTarget.style.background = '#ffffff';
+                                  e.currentTarget.style.boxShadow = '0 1px 2px rgba(0, 0, 0, 0.05)';
+                                  e.currentTarget.select();
+                                }}
+                              />
+                              {renderCopyButton(`${prod.id}-pdv`, priceFormatted || '0,00')}
+                            </div>
+                            <span style={{ display: 'inline-block', padding: '2px 8px', borderRadius: '6px', fontSize: '12px', fontWeight: '900', background: badgeStyle.bg, color: badgeStyle.color, border: `1.5px solid ${badgeStyle.border}` }}>
+                              {badgeStyle.formatted}
+                            </span>
+                          </div>
+                        );
+                      })()}
+                    </td>
+                    )}
+
+                    {/* Ações: Editar, Duplicar, Excluir */}
                     <td style={{ padding: '16px 24px', textAlign: 'right', whiteSpace: 'nowrap' }}>
                       {isEditing ? (
                         <button
@@ -2121,6 +2250,32 @@ export default function ProductsCatalogView({
                             }}
                           >
                             <Edit2 size={15} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const duplicated = {
+                                ...prod,
+                                id: 'prod_' + Date.now(),
+                                sku: `${prod.sku} (Cópia)`
+                              };
+                              onAddProduct(duplicated);
+                            }}
+                            title="Duplicar"
+                            style={{
+                              padding: '6px 8px',
+                              borderRadius: '8px',
+                              background: '#f8fafc',
+                              color: '#64748b',
+                              border: '1px solid #e2e8f0',
+                              cursor: 'pointer',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              transition: 'all 0.15s ease'
+                            }}
+                          >
+                            <Copy size={15} />
                           </button>
                           <button
                             onClick={() => {
