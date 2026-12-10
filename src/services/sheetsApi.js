@@ -355,29 +355,49 @@ export const SheetsApi = {
   },
 
   /**
-   * Finaliza uma tarefa (enfileirado em ordem FIFO por ID para nunca perder corrida com saveTask)
+   * Finaliza uma tarefa (enfileirado em ordem FIFO por ID com retry automático até 3x)
    */
-  async finishTask(task) {
+  async finishTask(task, onProgress = null) {
     const url = this.getUrl();
     if (!url) return false;
 
     const cleanTask = resolveSafeTaskUser(task);
 
     return enqueueTaskRequest(cleanTask?.id, async () => {
-      try {
-        await fetch(url, {
-          method: 'POST',
-          headers: { 'Content-Type': 'text/plain' },
-          body: JSON.stringify({
-            action: 'finishTask',
-            data: cleanTask
-          })
-        });
-        return true;
-      } catch (err) {
-        console.error('Erro ao finalizar tarefa no Sheets:', err);
-        return false;
+      const maxAttempts = 3;
+      for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+        try {
+          if (onProgress) {
+            onProgress(attempt === 1 ? 'Gravando informação no Google Sheets...' : `Tentando novamente (${attempt}/${maxAttempts})...`);
+          }
+          const resp = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain' },
+            body: JSON.stringify({
+              action: 'finishTask',
+              data: cleanTask
+            })
+          });
+          if (resp.ok) {
+            try {
+              const json = await resp.json();
+              if (json && json.status === 'error') {
+                throw new Error(json.message || 'Erro no Apps Script');
+              }
+            } catch (parseErr) {
+              // Se resposta não for JSON estrito mas HTTP 200, considera sucesso
+            }
+            return true;
+          }
+          throw new Error(`HTTP ${resp.status}`);
+        } catch (err) {
+          console.error(`Erro ao finalizar tarefa no Sheets (tentativa ${attempt}/${maxAttempts}):`, err);
+          if (attempt < maxAttempts) {
+            await new Promise(r => setTimeout(r, 800 * attempt));
+          }
+        }
       }
+      return false;
     });
   },
 

@@ -938,7 +938,100 @@ export default function App() {
   };
 
   // Handlers para Tarefas Finalizadas / Concluídas
+  const [savingTaskModal, setSavingTaskModal] = useState({
+    isOpen: false,
+    isSaving: false,
+    step: '',
+    progress: 0,
+    error: '',
+    finishedTask: null
+  });
+  const [allysonEditOthersEnabled, setAllysonEditOthersEnabled] = useState(false);
+
+  const isAllysonUser = String(currentUser?.name || '').toLowerCase().includes('allyson');
+
+  const isTaskOwnedByCurrentUser = (task) => {
+    if (!currentUser?.name || !task) return true;
+    const me = String(currentUser.name).trim().toLowerCase();
+    const owner = String(task.assignedTo || task.responsible || task.user || '').trim().toLowerCase();
+    return !owner || owner === me;
+  };
+
+  const canModifyTask = (task) => {
+    if (isTaskOwnedByCurrentUser(task)) return true;
+    if (isAllysonUser && allysonEditOthersEnabled) return true;
+    if (isAllysonUser) {
+      alert('Esta tarefa pertence a outro usuário. Clique em "Liberar Edição (Outros Usuários)" no topo para poder editar sem risco de conflito.');
+    }
+    return false;
+  };
+
+  // Trava do navegador enquanto estiver salvando a conclusão no Google Sheets
+  useEffect(() => {
+    if (!savingTaskModal.isSaving) return;
+    const handleBeforeUnload = (e) => {
+      e.preventDefault();
+      e.returnValue = 'Salvamento em andamento. Não feche a página enquanto está salvando.';
+      return e.returnValue;
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [savingTaskModal.isSaving]);
+
+  const visibleTasks = isAllysonUser ? tasks : tasks.filter(isTaskOwnedByCurrentUser);
+  const visibleCompletedTasks = isAllysonUser ? completedTasks : completedTasks.filter(isTaskOwnedByCurrentUser);
+
+  const executeFinishTaskSync = async (finishedTask) => {
+    setSavingTaskModal({
+      isOpen: true,
+      isSaving: true,
+      step: 'Gravando informação no Google Sheets...',
+      progress: 65,
+      error: '',
+      finishedTask
+    });
+
+    const ok = await SheetsApi.finishTask(finishedTask, (msg) => {
+      setSavingTaskModal(prev => ({ ...prev, step: msg, progress: 75 }));
+    });
+
+    if (ok) {
+      setSavingTaskModal({
+        isOpen: true,
+        isSaving: false,
+        step: 'Confirmado na planilha!',
+        progress: 100,
+        error: '',
+        finishedTask
+      });
+      setTimeout(() => {
+        setSavingTaskModal({ isOpen: false, isSaving: false, step: '', progress: 0, error: '', finishedTask: null });
+        setCelebratingTask(finishedTask);
+      }, 350);
+    } else {
+      setSavingTaskModal({
+        isOpen: true,
+        isSaving: false,
+        step: 'Não foi possível confirmar o salvamento no Google Sheets.',
+        progress: 65,
+        error: 'Verifique sua conexão e clique em Tentar novamente para garantir que a tarefa não volte para Atual.',
+        finishedTask
+      });
+    }
+  };
+
   const handleFinishTask = (taskToFinish) => {
+    if (!canModifyTask(taskToFinish)) return;
+
+    setSavingTaskModal({
+      isOpen: true,
+      isSaving: true,
+      step: 'Calculando pontuação...',
+      progress: 30,
+      error: '',
+      finishedTask: null
+    });
+
     const now = new Date();
     const completedDate = `${String(now.getDate()).padStart(2, '0')}/${String(now.getMonth() + 1).padStart(2, '0')}`;
     
@@ -1004,9 +1097,8 @@ export default function App() {
 
     setTasks(prev => prev.filter(t => t.id !== taskToFinish.id));
     setCompletedTasks(prev => [finishedTask, ...prev]);
-    setCelebratingTask(finishedTask);
 
-    SheetsApi.finishTask(finishedTask);
+    executeFinishTaskSync(finishedTask);
 
     // Se for Tarefa Recorrente, agenda automaticamente o próximo ciclo na lista de tarefas ativas
     if (taskToFinish.type === 'recurrent') {
@@ -1079,6 +1171,7 @@ export default function App() {
   };
 
   const handleUnfinishTask = (taskToReactivate) => {
+    if (!canModifyTask(taskToReactivate)) return;
     const now = Date.now();
     const reactivated = resolveSafeTaskUser({
       ...taskToReactivate,
@@ -1415,8 +1508,8 @@ export default function App() {
     return (
       <div style={{ minHeight: '100vh', background: isDark ? '#0b0f19' : '#f1f5f9' }} className={isDark ? 'dark-mode' : ''}>
         <MobileAppView
-          tasks={tasks}
-          completedTasks={completedTasks}
+          tasks={visibleTasks}
+          completedTasks={visibleCompletedTasks}
           users={users}
           platforms={platforms}
           currentUser={currentUser}
@@ -1586,21 +1679,75 @@ export default function App() {
           flexDirection: 'column'
         }}
       >
+        {isAllysonUser && (activeTab === 'tarefas' || activeTab === 'tarefas_concluidas') && (
+          <div style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: '10px',
+            padding: '8px 20px',
+            background: allysonEditOthersEnabled ? '#fef2f2' : '#f8fafc',
+            borderBottom: allysonEditOthersEnabled ? '1.5px solid #fecaca' : '1px solid #e2e8f0',
+            fontSize: '12px',
+            fontWeight: '700',
+            color: allysonEditOthersEnabled ? '#991b1b' : '#475569'
+          }}>
+            <span>
+              {allysonEditOthersEnabled
+                ? '🔓 Edição de tarefas de outros usuários LIBERADA (cuidado para não gerar conflito)'
+                : '🔒 Modo Visualização para tarefas de outros usuários (suas próprias tarefas continuam liberadas)'}
+            </span>
+            <button
+              type="button"
+              onClick={() => setAllysonEditOthersEnabled(prev => !prev)}
+              style={{
+                padding: '5px 12px',
+                borderRadius: '8px',
+                border: 'none',
+                background: allysonEditOthersEnabled ? '#dc2626' : '#6d28d9',
+                color: '#ffffff',
+                fontSize: '12px',
+                fontWeight: '800',
+                cursor: 'pointer'
+              }}
+            >
+              {allysonEditOthersEnabled ? 'Bloquear Edição de Outros' : 'Liberar Edição (Outros Usuários)'}
+            </button>
+          </div>
+        )}
+
         {activeTab === 'tarefas' && (
           <TasksView
-            tasks={tasks}
-            completedTasks={completedTasks}
+            tasks={visibleTasks}
+            completedTasks={visibleCompletedTasks}
             users={users}
             products={products}
             platforms={platforms}
             currentUser={currentUser}
             onOpenChecklistModal={(task) => setActiveChecklistTask(task)}
-            onToggleMarketplace={handleToggleMarketplace}
+            onToggleMarketplace={(taskId, mKey) => {
+              const t = tasks.find(x => x.id === taskId);
+              if (t && !canModifyTask(t)) return;
+              handleToggleMarketplace(taskId, mKey);
+            }}
             onOpenNewTaskModal={() => setIsNewTaskModalOpen(true)}
             onFinishTask={handleFinishTask}
-            onToggleChecklistItem={handleToggleChecklistItem}
-            onUpdateTask={handleUpdateTask}
-            onDeleteTask={handleDeleteTask}
+            onToggleChecklistItem={(taskId, itemId) => {
+              const t = tasks.find(x => x.id === taskId);
+              if (t && !canModifyTask(t)) return;
+              handleToggleChecklistItem(taskId, itemId);
+            }}
+            onUpdateTask={(taskId, updates) => {
+              const t = tasks.find(x => x.id === taskId);
+              if (t && !canModifyTask(t)) return;
+              handleUpdateTask(taskId, updates);
+            }}
+            onDeleteTask={(taskId) => {
+              const t = tasks.find(x => x.id === taskId);
+              if (t && !canModifyTask(t)) return;
+              handleDeleteTask(taskId);
+            }}
             onDuplicateTask={handleDuplicateTask}
             setActiveTab={setActiveTab}
           />
@@ -1608,14 +1755,22 @@ export default function App() {
 
         {activeTab === 'tarefas_concluidas' && (
           <CompletedTasksView
-            completedTasks={completedTasks}
+            completedTasks={visibleCompletedTasks}
             users={users}
             products={products}
             currentUser={currentUser}
             onOpenChecklistModal={(task) => setActiveChecklistTask(task)}
             onUnfinishTask={handleUnfinishTask}
-            onDeleteCompletedTask={handleDeleteCompletedTask}
-            onUpdateCompletedTask={handleUpdateCompletedTask}
+            onDeleteCompletedTask={(taskId) => {
+              const t = completedTasks.find(x => x.id === taskId);
+              if (t && !canModifyTask(t)) return;
+              handleDeleteCompletedTask(taskId);
+            }}
+            onUpdateCompletedTask={(taskId, updates) => {
+              const t = completedTasks.find(x => x.id === taskId);
+              if (t && !canModifyTask(t)) return;
+              handleUpdateCompletedTask(taskId, updates);
+            }}
             onOpenNewTaskModal={() => setIsNewTaskModalOpen(true)}
             setActiveTab={setActiveTab}
           />
@@ -1775,6 +1930,89 @@ export default function App() {
           return true;
         }}
       />
+
+      {/* Modal de Progresso de Salvamento ao Concluir Tarefa */}
+      {savingTaskModal.isOpen && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 100000,
+            background: 'rgba(15, 23, 42, 0.55)',
+            backdropFilter: 'blur(3px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '16px'
+          }}
+        >
+          <div
+            style={{
+              background: '#ffffff',
+              borderRadius: '20px',
+              width: '100%',
+              maxWidth: '400px',
+              padding: '24px',
+              boxShadow: '0 25px 50px -12px rgba(15, 23, 42, 0.35)',
+              border: savingTaskModal.error ? '2px solid #fca5a5' : '2px solid #ddd6fe',
+              textAlign: 'center'
+            }}
+          >
+            <div style={{ fontSize: '16px', fontWeight: '800', color: savingTaskModal.error ? '#b91c1c' : '#0f172a', marginBottom: '10px' }}>
+              {savingTaskModal.step}
+            </div>
+
+            {/* Barra de Progresso */}
+            <div style={{ width: '100%', height: '10px', background: '#f1f5f9', borderRadius: '999px', overflow: 'hidden', marginBottom: '14px' }}>
+              <div
+                style={{
+                  width: `${savingTaskModal.progress}%`,
+                  height: '100%',
+                  background: savingTaskModal.error ? '#ef4444' : (savingTaskModal.progress >= 100 ? '#22c55e' : '#6d28d9'),
+                  borderRadius: '999px',
+                  transition: 'width 0.3s ease'
+                }}
+              />
+            </div>
+
+            {savingTaskModal.error ? (
+              <>
+                <p style={{ fontSize: '12px', color: '#64748b', margin: '0 0 16px' }}>
+                  {savingTaskModal.error}
+                </p>
+                <div style={{ display: 'flex', gap: '8px', justifyContent: 'center' }}>
+                  <button
+                    type="button"
+                    onClick={() => executeFinishTaskSync(savingTaskModal.finishedTask)}
+                    style={{ padding: '9px 16px', borderRadius: '10px', border: 'none', background: '#6d28d9', color: '#ffffff', fontWeight: '800', fontSize: '13px', cursor: 'pointer' }}
+                  >
+                    Tentar novamente
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSavingTaskModal({ isOpen: false, isSaving: false, step: '', progress: 0, error: '', finishedTask: null })}
+                    style={{ padding: '9px 14px', borderRadius: '10px', border: '1px solid #cbd5e1', background: '#ffffff', color: '#475569', fontWeight: '700', fontSize: '13px', cursor: 'pointer' }}
+                  >
+                    Fechar
+                  </button>
+                </div>
+              </>
+            ) : (
+              <div style={{
+                padding: '8px 12px',
+                borderRadius: '10px',
+                background: '#fffbeb',
+                border: '1px solid #fde68a',
+                color: '#92400e',
+                fontSize: '12px',
+                fontWeight: '700'
+              }}>
+                ⚠️ Não feche a página enquanto está salvando.
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
 {/* Botão Flutuante de Anotação apenas no Mobile (removido do Desktop) */}
     </div>
