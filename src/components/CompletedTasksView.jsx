@@ -205,6 +205,7 @@ export default function CompletedTasksView({
             padding: '4px 2px',
             maxWidth: '100%'
           }}>
+            {String(currentUser?.name || '').toLowerCase().includes('allyson') && (
             <button
               onClick={() => setFilterUser('all')}
               style={{
@@ -235,6 +236,7 @@ export default function CompletedTasksView({
             >
               Todos
             </button>
+            )}
             {users.map(u => {
               const norm = (s) => String(s || '').toLowerCase().trim();
               const isSelected = 

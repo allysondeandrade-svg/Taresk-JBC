@@ -980,6 +980,9 @@ export default function App() {
 
   const visibleTasks = isAllysonUser ? tasks : tasks.filter(isTaskOwnedByCurrentUser);
   const visibleCompletedTasks = isAllysonUser ? completedTasks : completedTasks.filter(isTaskOwnedByCurrentUser);
+  const visibleUsers = isAllysonUser
+    ? users
+    : users.filter(u => String(u.name || '').trim().toLowerCase() === String(currentUser?.name || '').trim().toLowerCase());
 
   const executeFinishTaskSync = async (finishedTask) => {
     setSavingTaskModal({
@@ -1510,7 +1513,7 @@ export default function App() {
         <MobileAppView
           tasks={visibleTasks}
           completedTasks={visibleCompletedTasks}
-          users={users}
+          users={visibleUsers}
           platforms={platforms}
           currentUser={currentUser}
           products={products}
@@ -1721,7 +1724,7 @@ export default function App() {
           <TasksView
             tasks={visibleTasks}
             completedTasks={visibleCompletedTasks}
-            users={users}
+            users={visibleUsers}
             products={products}
             platforms={platforms}
             currentUser={currentUser}
@@ -1756,7 +1759,7 @@ export default function App() {
         {activeTab === 'tarefas_concluidas' && (
           <CompletedTasksView
             completedTasks={visibleCompletedTasks}
-            users={users}
+            users={visibleUsers}
             products={products}
             currentUser={currentUser}
             onOpenChecklistModal={(task) => setActiveChecklistTask(task)}

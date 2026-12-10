@@ -619,6 +619,7 @@ export default function TasksView({
               overflowX: 'auto',
               padding: '2px 0'
             }}>
+              {String(currentUser?.name || '').toLowerCase().includes('allyson') && (
               <button
                 onClick={() => setFilterUser('all')}
                 style={{
@@ -636,6 +637,7 @@ export default function TasksView({
               >
                 Todos
               </button>
+              )}
               {users.map(u => {
                 const norm = (s) => String(s || '').toLowerCase().trim();
                 const isSelected = 
