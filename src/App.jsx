@@ -1726,27 +1726,27 @@ export default function App() {
             platforms={platforms}
             currentUser={currentUser}
             onOpenChecklistModal={(task) => setActiveChecklistTask(task)}
-            onToggleMarketplace={(taskId, mKey) => {
+            onToggleMarketplace={(taskId, ...args) => {
               const t = tasks.find(x => x.id === taskId);
               if (t && !canModifyTask(t)) return;
-              handleToggleMarketplace(taskId, mKey);
+              handleToggleMarketplace(taskId, ...args);
             }}
             onOpenNewTaskModal={() => setIsNewTaskModalOpen(true)}
             onFinishTask={handleFinishTask}
-            onToggleChecklistItem={(taskId, itemId) => {
+            onToggleChecklistItem={(taskId, ...args) => {
               const t = tasks.find(x => x.id === taskId);
               if (t && !canModifyTask(t)) return;
-              handleToggleChecklistItem(taskId, itemId);
+              handleToggleChecklistItem(taskId, ...args);
             }}
-            onUpdateTask={(taskId, updates) => {
+            onUpdateTask={(taskId, ...args) => {
               const t = tasks.find(x => x.id === taskId);
               if (t && !canModifyTask(t)) return;
-              handleUpdateTask(taskId, updates);
+              handleUpdateTask(taskId, ...args);
             }}
-            onDeleteTask={(taskId) => {
+            onDeleteTask={(taskId, ...args) => {
               const t = tasks.find(x => x.id === taskId);
               if (t && !canModifyTask(t)) return;
-              handleDeleteTask(taskId);
+              handleDeleteTask(taskId, ...args);
             }}
             onDuplicateTask={handleDuplicateTask}
             setActiveTab={setActiveTab}
