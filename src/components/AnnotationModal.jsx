@@ -783,25 +783,51 @@ export default function AnnotationModal({
               >
                 Descrição
               </label>
-              <input
-                type="text"
-                value={descricao}
-                onChange={(e) => setDescricao(e.target.value)}
-                placeholder=""
-                style={{
-                  width: '62%',
-                  height: '42px',
-                  borderRadius: '10px',
-                  border: '1.5px solid #cbd5e1',
-                  padding: '0 12px',
-                  fontSize: '14px',
-                  fontWeight: '600',
-                  color: '#0f172a',
-                  outline: 'none',
-                  boxSizing: 'border-box',
-                  background: '#ffffff'
-                }}
-              />
+              {selectedType === 'juros' ? (
+                <select
+                  value={descricao}
+                  onChange={(e) => setDescricao(e.target.value)}
+                  style={{
+                    width: '62%',
+                    height: '42px',
+                    borderRadius: '10px',
+                    border: '1.5px solid #cbd5e1',
+                    padding: '0 12px',
+                    fontSize: '14px',
+                    fontWeight: '700',
+                    color: descricao ? '#0f172a' : '#64748b',
+                    outline: 'none',
+                    boxSizing: 'border-box',
+                    background: '#ffffff',
+                    cursor: 'pointer'
+                  }}
+                >
+                  <option value="">Selecione...</option>
+                  <option value="Antecipação">Antecipação</option>
+                  <option value="Cartão">Cartão</option>
+                  <option value="Empréstimo">Empréstimo</option>
+                </select>
+              ) : (
+                <input
+                  type="text"
+                  value={descricao}
+                  onChange={(e) => setDescricao(e.target.value)}
+                  placeholder=""
+                  style={{
+                    width: '62%',
+                    height: '42px',
+                    borderRadius: '10px',
+                    border: '1.5px solid #cbd5e1',
+                    padding: '0 12px',
+                    fontSize: '14px',
+                    fontWeight: '600',
+                    color: '#0f172a',
+                    outline: 'none',
+                    boxSizing: 'border-box',
+                    background: '#ffffff'
+                  }}
+                />
+              )}
             </div>
           )}
 
