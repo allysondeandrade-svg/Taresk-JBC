@@ -441,6 +441,91 @@ export function calculateMagalu(price, productCost, product, customRate = 18.0, 
   };
 }
 
+// ----------------------------------------------------
+// 5. TIKTOK SHOP (conforme tabela oficial)
+// ----------------------------------------------------
+// Abaixo de R$ 50,00: 10% comissão + R$ 4,00 tarifa por item vendido
+// A partir de R$ 50,00: 6% comissão + R$ 6,00 tarifa por item vendido
+export function calculateTikTok(price, productCost, customRate = null, customFixedFee = null) {
+  const p = parseFloat(price) || 0;
+  const custo = parseFloat(productCost) || 0;
+
+  if (p <= 0) {
+    return {
+      price: 0,
+      feeRate: customRate !== null && !isNaN(customRate) ? parseFloat(customRate) : 10.0,
+      tarifaValor: 0,
+      fixedFee: customFixedFee !== null && !isNaN(customFixedFee) ? parseFloat(customFixedFee) : 4.00,
+      frete: 0,
+      recebido: 0,
+      custo,
+      lucroBruto: 0,
+      commission: 0,
+      lucroLiquido: 0,
+      margemLiquida: 0
+    };
+  }
+
+  let feeRate = p < 50 ? 10.0 : 6.0;
+  let fixedFee = p < 50 ? 4.00 : 6.00;
+
+  if (customRate !== null && !isNaN(customRate)) {
+    feeRate = parseFloat(customRate);
+  }
+  if (customFixedFee !== null && !isNaN(customFixedFee)) {
+    fixedFee = parseFloat(customFixedFee);
+  }
+
+  const tarifaValor = p * (feeRate / 100);
+  const deducaoCanal = tarifaValor + fixedFee;
+  const recebido = Math.max(0, p - deducaoCanal);
+  const lucroBruto = recebido - custo;
+  const commission = lucroBruto > 0 ? (lucroBruto * 0.25) : 0;
+  const lucroLiquido = lucroBruto - commission;
+  const margemLiquida = p > 0 ? ((lucroLiquido / p) * 100) : 0;
+
+  return {
+    price: p,
+    feeRate,
+    tarifaValor,
+    fixedFee,
+    frete: 0,
+    recebido,
+    custo,
+    lucroBruto,
+    commission,
+    lucroLiquido,
+    margemLiquida
+  };
+}
+
+/**
+ * Aplica o Imposto % sobre o preço de venda no resultado de qualquer calculador de marketplace,
+ * descontando o imposto do Recebido e recalculando Lucro Bruto, Comissão (25%), Lucro Líquido e Margem.
+ */
+export function applyTaxToCalc(calc, taxRatePct = 0) {
+  const tPct = parseFloat(taxRatePct) || 0;
+  const p = parseFloat(calc?.price) || 0;
+  const impostoValor = p > 0 && tPct > 0 ? p * (tPct / 100) : 0;
+  const recebido = Math.max(0, (calc?.recebido || 0) - impostoValor);
+  const custo = calc?.custo || 0;
+  const lucroBruto = recebido - custo;
+  const commission = lucroBruto > 0 ? (lucroBruto * 0.25) : 0;
+  const lucroLiquido = lucroBruto - commission;
+  const margemLiquida = p > 0 ? ((lucroLiquido / p) * 100) : 0;
+
+  return {
+    ...calc,
+    taxRate: tPct,
+    impostoValor,
+    recebido,
+    lucroBruto,
+    commission,
+    lucroLiquido,
+    margemLiquida
+  };
+}
+
 /**
  * Encontra o preço de venda para atingir uma margem líquida alvo (padrão 15%).
  * Usa busca binária eficiente respeitando os saltos de faixas de frete/tarifas.

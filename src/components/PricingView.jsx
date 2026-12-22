@@ -12,7 +12,8 @@ import {
   calculateShopee,
   calculateMercadoLivre,
   calculateAmazon,
-  calculateMagalu,
+  calculateTikTok,
+  applyTaxToCalc,
   findPriceForTargetMargin
 } from '../utils/pricingCalculators';
 
@@ -31,7 +32,7 @@ export default function PricingView({ products = [] }) {
     shopee: 0,
     mercadoLivre: 0,
     amazon: 0,
-    magalu: 0
+    tiktok: 0
   });
 
   // Tarifas % personalizadas (se null, usa a regra automática do canal)
@@ -39,7 +40,7 @@ export default function PricingView({ products = [] }) {
     shopee: null,
     mercadoLivre: null,
     amazon: null,
-    magalu: null
+    tiktok: null
   });
 
   // Texto bruto digitado no input de tarifa para permitir livre digitação de vírgula (ex: "18,", "18,5")
@@ -47,7 +48,7 @@ export default function PricingView({ products = [] }) {
     shopee: '',
     mercadoLivre: '',
     amazon: '',
-    magalu: ''
+    tiktok: ''
   });
 
   // Frete ou Tarifa Fixa personalizada (se null, usa a tabela oficial automática)
@@ -55,7 +56,21 @@ export default function PricingView({ products = [] }) {
     shopee: null, // Tarifa fixa Shopee
     mercadoLivre: null, // Frete Mercado Livre
     amazon: null, // Frete Amazon DBA
-    magalu: null // Frete Magalu Luiza Envios
+    tiktok: null // Tarifa fixa TikTok Shop
+  });
+
+  // Imposto % editável por canal (padrão 4%)
+  const [taxRates, setTaxRates] = useState({
+    shopee: 4,
+    mercadoLivre: 4,
+    amazon: 4,
+    tiktok: 4
+  });
+  const [taxTextInputs, setTaxTextInputs] = useState({
+    shopee: '4',
+    mercadoLivre: '4',
+    amazon: '4',
+    tiktok: '4'
   });
 
   // Tipo de anúncio no Mercado Livre: 'classico' ou 'premium'
@@ -84,16 +99,16 @@ export default function PricingView({ products = [] }) {
     const cost = parseFloat(selectedProduct.cost) || 0;
     const mlRate = mlListingType === 'classico' ? 12.0 : 16.5;
 
-    const shopee15 = findPriceForTargetMargin((p, c) => calculateShopee(p, c, null, null), cost, selectedProduct, null, 15.0);
-    const ml15 = findPriceForTargetMargin((p, c, prod, rate) => calculateMercadoLivre(p, c, prod, rate, null), cost, selectedProduct, mlRate, 15.0);
-    const amazon15 = findPriceForTargetMargin((p, c, prod, rate) => calculateAmazon(p, c, prod, rate, null), cost, selectedProduct, 12.5, 15.0);
-    const magalu15 = findPriceForTargetMargin((p, c, prod, rate) => calculateMagalu(p, c, prod, rate, null), cost, selectedProduct, 18.0, 15.0);
+    const shopee15 = findPriceForTargetMargin((p, c) => applyTaxToCalc(calculateShopee(p, c, null, null), taxRates.shopee), cost, selectedProduct, null, 15.0);
+    const ml15 = findPriceForTargetMargin((p, c, prod, rate) => applyTaxToCalc(calculateMercadoLivre(p, c, prod, rate, null), taxRates.mercadoLivre), cost, selectedProduct, mlRate, 15.0);
+    const amazon15 = findPriceForTargetMargin((p, c, prod, rate) => applyTaxToCalc(calculateAmazon(p, c, prod, rate, null), taxRates.amazon), cost, selectedProduct, 12.5, 15.0);
+    const tiktok15 = findPriceForTargetMargin((p, c) => applyTaxToCalc(calculateTikTok(p, c, null, null), taxRates.tiktok), cost, selectedProduct, null, 15.0);
 
     setChannelPrices({
       shopee: shopee15,
       mercadoLivre: ml15,
       amazon: amazon15,
-      magalu: magalu15
+      tiktok: tiktok15
     });
 
     // Reseta tarifas e textos personalizados para o novo produto
@@ -101,19 +116,19 @@ export default function PricingView({ products = [] }) {
       shopee: null,
       mercadoLivre: null,
       amazon: null,
-      magalu: null
+      tiktok: null
     });
     setRateTextInputs({
       shopee: '',
       mercadoLivre: '',
       amazon: '',
-      magalu: ''
+      tiktok: ''
     });
     setCustomFreights({
       shopee: null,
       mercadoLivre: null,
       amazon: null,
-      magalu: null
+      tiktok: null
     });
   }, [selectedProductId, selectedProduct.cost]);
 
@@ -174,14 +189,34 @@ export default function PricingView({ products = [] }) {
     }));
   };
 
+  // Altera o Imposto % do canal (padrão 4%)
+  const handleTaxRawInput = (channelKey, rawString) => {
+    let formatted = rawString.replace('.', ',');
+    const parts = formatted.split(',');
+    if (parts.length > 2) {
+      formatted = parts[0] + ',' + parts.slice(1).join('').replace(/,/g, '');
+    }
+    formatted = formatted.replace(/[^0-9,]/g, '');
+
+    setTaxTextInputs(prev => ({ ...prev, [channelKey]: formatted }));
+    if (formatted === '') {
+      setTaxRates(prev => ({ ...prev, [channelKey]: 0 }));
+      return;
+    }
+    const val = parseFloat(formatted.replace(',', '.'));
+    setTaxRates(prev => ({ ...prev, [channelKey]: isNaN(val) ? 0 : val }));
+  };
+
   // Restaura configurações padrão do canal
   const handleResetChannel = (channelKey) => {
     setCustomRates(prev => ({ ...prev, [channelKey]: null }));
     setRateTextInputs(prev => ({ ...prev, [channelKey]: '' }));
     setCustomFreights(prev => ({ ...prev, [channelKey]: null }));
+    setTaxRates(prev => ({ ...prev, [channelKey]: 4 }));
+    setTaxTextInputs(prev => ({ ...prev, [channelKey]: '4' }));
   };
 
-  // Cálculos de cada Marketplace
+  // Cálculos de cada Marketplace (já aplicando o Imposto %)
   const cost = parseFloat(selectedProduct.cost) || 0;
   const realWeight = parseFloat(selectedProduct.weight) || 0;
   const length = parseFloat(selectedProduct.length) || 0;
@@ -190,11 +225,11 @@ export default function PricingView({ products = [] }) {
   const cubicWeight = (length * width * height) / 6000;
   const consideredWeight = Math.max(realWeight, cubicWeight);
 
-  const shopeeCalc = calculateShopee(channelPrices.shopee, cost, customRates.shopee, customFreights.shopee);
+  const shopeeCalc = applyTaxToCalc(calculateShopee(channelPrices.shopee, cost, customRates.shopee, customFreights.shopee), taxRates.shopee);
   const mlRate = customRates.mercadoLivre !== null ? customRates.mercadoLivre : (mlListingType === 'classico' ? 12.0 : 16.5);
-  const mlCalc = calculateMercadoLivre(channelPrices.mercadoLivre, cost, selectedProduct, mlRate, customFreights.mercadoLivre);
-  const amazonCalc = calculateAmazon(channelPrices.amazon, cost, selectedProduct, customRates.amazon || 12.5, customFreights.amazon);
-  const magaluCalc = calculateMagalu(channelPrices.magalu, cost, selectedProduct, customRates.magalu || 18.0, customFreights.magalu);
+  const mlCalc = applyTaxToCalc(calculateMercadoLivre(channelPrices.mercadoLivre, cost, selectedProduct, mlRate, customFreights.mercadoLivre), taxRates.mercadoLivre);
+  const amazonCalc = applyTaxToCalc(calculateAmazon(channelPrices.amazon, cost, selectedProduct, customRates.amazon || 12.5, customFreights.amazon), taxRates.amazon);
+  const tiktokCalc = applyTaxToCalc(calculateTikTok(channelPrices.tiktok, cost, customRates.tiktok, customFreights.tiktok), taxRates.tiktok);
 
   // Filtro de produtos para o dropdown estilo Excel
   const filteredProducts = products.filter(p => {
@@ -464,6 +499,9 @@ export default function PricingView({ products = [] }) {
           calc={shopeeCalc}
           channelKey="shopee"
           isShopeeStyle={true}
+          selectedProduct={selectedProduct}
+          taxTextInput={taxTextInputs.shopee}
+          onTaxRawInput={handleTaxRawInput}
           onPriceRawInput={handlePriceRawInput}
           onOpenTableModal={() => setActiveTableModal('shopee')}
           customRate={customRates.shopee}
@@ -483,6 +521,9 @@ export default function PricingView({ products = [] }) {
           channelKey="mercadoLivre"
           hasListingSelector={true}
           mlListingType={mlListingType}
+          selectedProduct={selectedProduct}
+          taxTextInput={taxTextInputs.mercadoLivre}
+          onTaxRawInput={handleTaxRawInput}
           onChangeListingType={(type) => {
             setMlListingType(type);
             setCustomRates(prev => ({ ...prev, mercadoLivre: null }));
@@ -505,6 +546,9 @@ export default function PricingView({ products = [] }) {
           brandTextColor="#ffffff"
           calc={amazonCalc}
           channelKey="amazon"
+          selectedProduct={selectedProduct}
+          taxTextInput={taxTextInputs.amazon}
+          onTaxRawInput={handleTaxRawInput}
           onOpenTableModal={() => setActiveTableModal('amazon')}
           onPriceRawInput={handlePriceRawInput}
           customRate={customRates.amazon}
@@ -515,18 +559,22 @@ export default function PricingView({ products = [] }) {
           onResetChannel={handleResetChannel}
         />
 
-        {/* CARD 4: MAGALU */}
+        {/* CARD 4: TIKTOK */}
         <PricingCard
-          title="Magalu"
-          brandBg="#0086ff"
+          title="TikTok"
+          brandBg="#010101"
           brandTextColor="#ffffff"
-          calc={magaluCalc}
-          channelKey="magalu"
-          onOpenTableModal={() => setActiveTableModal('magalu')}
+          calc={tiktokCalc}
+          channelKey="tiktok"
+          isShopeeStyle={true}
+          selectedProduct={selectedProduct}
+          taxTextInput={taxTextInputs.tiktok}
+          onTaxRawInput={handleTaxRawInput}
+          onOpenTableModal={() => setActiveTableModal('tiktok')}
           onPriceRawInput={handlePriceRawInput}
-          customRate={customRates.magalu}
-          rateTextInput={rateTextInputs.magalu}
-          customFreight={customFreights.magalu}
+          customRate={customRates.tiktok}
+          rateTextInput={rateTextInputs.tiktok}
+          customFreight={customFreights.tiktok}
           onRateRawInput={handleRateRawInput}
           onFreightRawInput={handleFreightRawInput}
           onResetChannel={handleResetChannel}
@@ -583,6 +631,9 @@ function PricingCard({
   calc,
   channelKey,
   isShopeeStyle = false,
+  selectedProduct = null,
+  taxTextInput = '4',
+  onTaxRawInput,
   onPriceRawInput,
   hasListingSelector = false,
   mlListingType = 'premium',
@@ -595,6 +646,8 @@ function PricingCard({
   onFreightRawInput,
   onResetChannel
 }) {
+  const [showRecebidoTip, setShowRecebidoTip] = useState(false);
+  const [showCustoTip, setShowCustoTip] = useState(false);
   const hasCustomValues = customRate !== null || customFreight !== null;
 
   // Valor a ser exibido no input de Tarifa %
@@ -897,17 +950,66 @@ function PricingCard({
             </div>
           </div>
 
-          {/* Divisor */}
-          <div style={{ height: '1px', background: '#e2e8f0', margin: '4px 0' }} />
-
-          {/* Recebido */}
+          {/* Imposto % editável (padrão 4%) */}
           <div style={{
             display: 'grid',
             gridTemplateColumns: '110px 1fr',
             alignItems: 'center',
-            minHeight: '30px'
+            minHeight: '38px'
           }}>
-            <span style={{ fontSize: '14px', fontWeight: '700', color: '#0f172a' }}>Recebido</span>
+            <span style={{ fontSize: '14px', fontWeight: '700', color: '#0f172a' }}>Imposto</span>
+            <div style={{
+              display: 'flex',
+              alignItems: 'center',
+              border: '1.5px solid #cbd5e1',
+              borderRadius: '10px',
+              background: '#ffffff',
+              padding: '6px 12px',
+              justifyContent: 'space-between',
+              boxSizing: 'border-box'
+            }}>
+              <input
+                type="text"
+                inputMode="decimal"
+                value={taxTextInput}
+                onChange={(e) => onTaxRawInput && onTaxRawInput(channelKey, e.target.value)}
+                placeholder="4"
+                title="Alíquota de Imposto % sobre o preço de venda"
+                style={{
+                  border: 'none',
+                  background: 'transparent',
+                  fontWeight: '800',
+                  fontSize: '14px',
+                  textAlign: 'right',
+                  color: '#0f172a',
+                  outline: 'none',
+                  width: '100%'
+                }}
+                onFocus={(e) => e.currentTarget.select()}
+              />
+              <span style={{ fontSize: '13px', fontWeight: '700', color: '#94a3b8', marginLeft: '6px' }}>%</span>
+            </div>
+          </div>
+
+          {/* Divisor */}
+          <div style={{ height: '1px', background: '#e2e8f0', margin: '4px 0' }} />
+
+          {/* Recebido (Hover mostra Taxa em R$, Frete/Fixa, Imposto em R$) */}
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: '110px 1fr',
+              alignItems: 'center',
+              minHeight: '30px',
+              position: 'relative',
+              cursor: 'help'
+            }}
+            onMouseEnter={() => setShowRecebidoTip(true)}
+            onMouseLeave={() => setShowRecebidoTip(false)}
+          >
+            <span style={{ fontSize: '14px', fontWeight: '700', color: '#0f172a', borderBottom: '1px dashed #cbd5e1', width: 'fit-content' }}>
+              Recebido
+            </span>
             <span style={{
               fontSize: '15px',
               fontWeight: '900',
@@ -917,16 +1019,67 @@ function PricingCard({
             }}>
               R$ {calc.recebido.toFixed(2).replace('.', ',')}
             </span>
+            {showRecebidoTip && (
+              <div style={{
+                position: 'absolute',
+                bottom: 'calc(100% + 6px)',
+                left: '50%',
+                transform: 'translateX(-50%)',
+                zIndex: 1000,
+                background: '#0f172a',
+                color: '#f8fafc',
+                padding: '10px 12px',
+                borderRadius: '10px',
+                boxShadow: '0 10px 25px rgba(15, 23, 42, 0.35)',
+                minWidth: '210px',
+                fontSize: '11px',
+                lineHeight: '1.5',
+                pointerEvents: 'none',
+                whiteSpace: 'nowrap'
+              }}>
+                <div style={{ fontWeight: '800', color: '#fbbf24', marginBottom: '4px', borderBottom: '1px solid #334155', paddingBottom: '4px' }}>
+                  Detalhamento do Recebido
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: '12px' }}>
+                  <span style={{ color: '#94a3b8' }}>Preço de Venda:</span>
+                  <strong>R$ {(calc.price || 0).toFixed(2).replace('.', ',')}</strong>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: '12px' }}>
+                  <span style={{ color: '#94a3b8' }}>Taxa ({Number(calc.feeRate || 0).toFixed(1).replace('.0', '')}%):</span>
+                  <strong style={{ color: '#fca5a5' }}>- R$ {(calc.tarifaValor || 0).toFixed(2).replace('.', ',')}</strong>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: '12px' }}>
+                  <span style={{ color: '#94a3b8' }}>{isShopeeStyle ? 'Tarifa Fixa:' : 'Frete:'}</span>
+                  <strong style={{ color: '#fca5a5' }}>- R$ {((calc.frete || 0) + (calc.fixedFee || 0)).toFixed(2).replace('.', ',')}</strong>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: '12px' }}>
+                  <span style={{ color: '#94a3b8' }}>Imposto ({Number(calc.taxRate || 0).toFixed(1).replace('.0', '')}%):</span>
+                  <strong style={{ color: '#fca5a5' }}>- R$ {(calc.impostoValor || 0).toFixed(2).replace('.', ',')}</strong>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: '12px', marginTop: '4px', paddingTop: '4px', borderTop: '1px solid #334155' }}>
+                  <span style={{ color: '#cbd5e1', fontWeight: '700' }}>Recebido:</span>
+                  <strong style={{ color: '#4ade80' }}>R$ {(calc.recebido || 0).toFixed(2).replace('.', ',')}</strong>
+                </div>
+              </div>
+            )}
           </div>
 
-          {/* Custo */}
-          <div style={{
-            display: 'grid',
-            gridTemplateColumns: '110px 1fr',
-            alignItems: 'center',
-            minHeight: '30px'
-          }}>
-            <span style={{ fontSize: '14px', fontWeight: '700', color: '#0f172a' }}>Custo</span>
+          {/* Custo (Hover mostra Custo Fábrica e Embalagem) */}
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: '110px 1fr',
+              alignItems: 'center',
+              minHeight: '30px',
+              position: 'relative',
+              cursor: 'help'
+            }}
+            onMouseEnter={() => setShowCustoTip(true)}
+            onMouseLeave={() => setShowCustoTip(false)}
+          >
+            <span style={{ fontSize: '14px', fontWeight: '700', color: '#0f172a', borderBottom: '1px dashed #cbd5e1', width: 'fit-content' }}>
+              Custo
+            </span>
             <span style={{
               fontSize: '15px',
               fontWeight: '900',
@@ -936,6 +1089,41 @@ function PricingCard({
             }}>
               R$ {calc.custo.toFixed(2).replace('.', ',')}
             </span>
+            {showCustoTip && (
+              <div style={{
+                position: 'absolute',
+                bottom: 'calc(100% + 6px)',
+                left: '50%',
+                transform: 'translateX(-50%)',
+                zIndex: 1000,
+                background: '#0f172a',
+                color: '#f8fafc',
+                padding: '8px 12px',
+                borderRadius: '10px',
+                boxShadow: '0 10px 25px rgba(15, 23, 42, 0.35)',
+                minWidth: '195px',
+                fontSize: '11px',
+                lineHeight: '1.5',
+                pointerEvents: 'none',
+                whiteSpace: 'nowrap'
+              }}>
+                <div style={{ fontWeight: '800', color: '#a78bfa', marginBottom: '3px' }}>
+                  Custo = Custo Fábrica + Embalagem
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: '12px' }}>
+                  <span style={{ color: '#94a3b8' }}>Custo Fábrica:</span>
+                  <strong>R$ {(parseFloat(selectedProduct?.factoryPrice || 0) || 0).toFixed(2).replace('.', ',')}</strong>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: '12px' }}>
+                  <span style={{ color: '#94a3b8' }}>Embalagem:</span>
+                  <strong>R$ {(parseFloat(selectedProduct?.packaging || 0) || 0).toFixed(2).replace('.', ',')}</strong>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: '12px', borderTop: '1px solid #334155', marginTop: '3px', paddingTop: '3px', color: '#4ade80' }}>
+                  <span>Custo:</span>
+                  <strong>R$ {(calc.custo || 0).toFixed(2).replace('.', ',')}</strong>
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Lucro Bruto */}

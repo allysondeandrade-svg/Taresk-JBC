@@ -6,6 +6,43 @@ export default function PlatformFreightTableModal({ isOpen, onClose, platformKey
 
   const renderContent = () => {
     switch (platformKey) {
+      case 'tiktok':
+        return (
+          <div>
+            <div style={{ marginBottom: '16px' }}>
+              <h4 style={{ margin: '0 0 6px 0', fontSize: '15px', fontWeight: '800', color: '#1e293b' }}>
+                Tabela de Tarifas — TikTok Shop
+              </h4>
+              <p style={{ margin: 0, fontSize: '13px', color: '#64748b' }}>
+                Comissão da plataforma e tarifa fixa por item vendido conforme a faixa de preço (após desconto do vendedor):
+              </p>
+            </div>
+            <div style={{ overflowX: 'auto', border: '1px solid #e2e8f0', borderRadius: '12px' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px', textAlign: 'left' }}>
+                <thead>
+                  <tr style={{ background: '#010101', color: '#ffffff' }}>
+                    <th style={{ padding: '12px 14px', fontWeight: '800' }}>Faixa de preço (após desconto do vendedor)</th>
+                    <th style={{ padding: '12px 14px', textAlign: 'center', fontWeight: '800' }}>Comissão da plataforma</th>
+                    <th style={{ padding: '12px 14px', textAlign: 'right', fontWeight: '800' }}>Tarifa por item vendido</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr style={{ borderBottom: '1px solid #e2e8f0', background: '#ffffff' }}>
+                    <td style={{ padding: '12px 14px', fontWeight: '700', color: '#0f172a' }}>Abaixo de R$ 50,00</td>
+                    <td style={{ padding: '12px 14px', textAlign: 'center', fontWeight: '800', color: '#fe2c55' }}>10%</td>
+                    <td style={{ padding: '12px 14px', textAlign: 'right', fontWeight: '800', color: '#0f172a' }}>R$ 4,00</td>
+                  </tr>
+                  <tr style={{ background: '#f8fafc' }}>
+                    <td style={{ padding: '12px 14px', fontWeight: '700', color: '#0f172a' }}>A partir de R$ 50,00</td>
+                    <td style={{ padding: '12px 14px', textAlign: 'center', fontWeight: '800', color: '#fe2c55' }}>6%</td>
+                    <td style={{ padding: '12px 14px', textAlign: 'right', fontWeight: '800', color: '#0f172a' }}>R$ 6,00</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        );
+
       case 'mercadoLivre':
         return (
           <div>
