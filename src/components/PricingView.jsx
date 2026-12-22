@@ -75,6 +75,7 @@ export default function PricingView({ products = [] }) {
 
   // Tipo de anúncio no Mercado Livre: 'classico' ou 'premium'
   const [mlListingType, setMlListingType] = useState('premium');
+  const [mlPriceEdited, setMlPriceEdited] = useState(false);
   const [isKitsModalOpen, setIsKitsModalOpen] = useState(false);
   const [isMlKitsModalOpen, setIsMlKitsModalOpen] = useState(false);
   const [isAmazonKitsModalOpen, setIsAmazonKitsModalOpen] = useState(false);
@@ -110,6 +111,7 @@ export default function PricingView({ products = [] }) {
       amazon: amazon15,
       tiktok: tiktok15
     });
+    setMlPriceEdited(false);
 
     // Reseta tarifas e textos personalizados para o novo produto
     setCustomRates({
@@ -137,6 +139,10 @@ export default function PricingView({ products = [] }) {
     const cleanDigits = rawString.replace(/\D/g, '');
     const cents = parseInt(cleanDigits, 10);
     const newPrice = isNaN(cents) ? 0 : cents / 100;
+
+    if (channelKey === 'mercadoLivre') {
+      setMlPriceEdited(true);
+    }
 
     setChannelPrices(prev => ({
       ...prev,
@@ -528,6 +534,17 @@ export default function PricingView({ products = [] }) {
             setMlListingType(type);
             setCustomRates(prev => ({ ...prev, mercadoLivre: null }));
             setRateTextInputs(prev => ({ ...prev, mercadoLivre: '' }));
+            if (!mlPriceEdited && cost > 0) {
+              const newRate = type === 'classico' ? 12.0 : 16.5;
+              const newMl15 = findPriceForTargetMargin(
+                (p, c, prod, rate) => applyTaxToCalc(calculateMercadoLivre(p, c, prod, rate, customFreights.mercadoLivre), taxRates.mercadoLivre),
+                cost,
+                selectedProduct,
+                newRate,
+                15.0
+              );
+              setChannelPrices(prev => ({ ...prev, mercadoLivre: newMl15 }));
+            }
           }}
           onOpenTableModal={() => setActiveTableModal('mercadoLivre')}
           onPriceRawInput={handlePriceRawInput}
