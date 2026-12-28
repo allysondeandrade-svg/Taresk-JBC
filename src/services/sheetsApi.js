@@ -255,10 +255,11 @@ export const SheetsApi = {
       })
     });
     const json = await resp.json();
-    if (json.status === 'success' && json.data?.url) {
-      return json.data.url;
+    const uploadedUrl = json?.result?.url || json?.data?.url || json?.url;
+    if (json.status === 'success' && uploadedUrl) {
+      return uploadedUrl;
     }
-    throw new Error(json.message || 'Falha ao enviar imagem para o Google Drive.');
+    throw new Error(json?.result?.error || json?.message || 'Falha ao enviar imagem para o Google Drive.');
   },
 
   /**
