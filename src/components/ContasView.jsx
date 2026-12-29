@@ -121,11 +121,12 @@ function isCardInvoiceClosingSoon(bill, currentYear, currentMonthIndex) {
 }
 
 // Helper para obter o valor a exibir na linha da conta
-// Para cartões de crédito, cada mês é 100% independente via bill.monthValues["YYYY_M"].
-// Ao iniciar um mês sem valor preenchido, fica zerado ('') até ser preenchido.
+// Para cartões de crédito e contas Mensais com Valor Variável, cada mês é independente via bill.monthValues["YYYY_M"].
+// Ao iniciar um mês futuro sem valor preenchido, fica vazio ('') até ser preenchido.
 function getDisplayBillValue(bill, currentYear, currentMonthIndex) {
   const isCard = bill.billType === 'cartao' || (bill.description || '').toLowerCase().includes('cart');
-  if (!isCard) return bill.value || '';
+  const isVariableMonthly = bill.billType === 'mensal' && bill.monthlyValueType === 'variable';
+  if (!isCard && !isVariableMonthly) return bill.value || '';
 
   const monthKey = `${currentYear}_${currentMonthIndex + 1}`;
   if (bill.monthValues && Object.prototype.hasOwnProperty.call(bill.monthValues, monthKey)) {
@@ -284,8 +285,11 @@ export default function ContasView({
       day: String(bill.day || today.getDate()).padStart(2, '0'),
       month: String(bill.month || (today.getMonth() + 1)).padStart(2, '0'),
       year: bill.year || today.getFullYear(),
-      value: detectedType === 'cartao' ? getDisplayBillValue(bill, currentYear, currentMonthIndex) : (bill.value || ''),
+      value: (detectedType === 'cartao' || (detectedType === 'mensal' && bill.monthlyValueType === 'variable'))
+        ? getDisplayBillValue(bill, currentYear, currentMonthIndex)
+        : (bill.value || ''),
       billType: detectedType,
+      monthlyValueType: bill.monthlyValueType || 'fixed',
       status: bill.status || 'pending'
     });
     setIsModalOpen(true);
@@ -327,12 +331,14 @@ export default function ContasView({
 
     const isRec = formData.billType === 'mensal' || formData.billType === 'cartao';
     const isCardType = formData.billType === 'cartao';
+    const isVariableMonthly = formData.billType === 'mensal' && formData.monthlyValueType === 'variable';
+    const isIndependentMonthly = isCardType || isVariableMonthly;
     const tipoItem = ALL_BILL_TYPES.find(t => t.id === formData.billType);
     const tipoLabel = tipoItem ? tipoItem.label : 'Pontual';
     const activeMonthKey = `${currentYear}_${currentMonthIndex + 1}`;
 
     let mergedMonthValues = editingBill?.monthValues ? { ...editingBill.monthValues } : {};
-    if (isCardType) {
+    if (isIndependentMonthly) {
       if (editingBill) {
         // Preserva o valor do mês original no mapa caso ainda não estivesse lá
         const origKey = `${parseInt(editingBill.year, 10) || currentYear}_${parseInt(editingBill.month, 10) || (currentMonthIndex + 1)}`;
@@ -351,11 +357,12 @@ export default function ContasView({
       ...(editingBill || {}),
       description: formData.description.trim(),
       day: parseInt(formData.day, 10) || today.getDate(),
-      // Para cartão existente, preserva o mês/ano inicial de criação para não sumir dos meses anteriores
-      month: (editingBill && isCardType) ? (parseInt(editingBill.month, 10) || (today.getMonth() + 1)) : (parseInt(formData.month, 10) || (today.getMonth() + 1)),
-      year: (editingBill && isCardType) ? (parseInt(editingBill.year, 10) || today.getFullYear()) : (parseInt(formData.year, 10) || today.getFullYear()),
-      value: (editingBill && isCardType) ? (editingBill.value || '') : (formData.value || ''),
-      monthValues: isCardType ? mergedMonthValues : (editingBill?.monthValues || undefined),
+      // Para cartão ou mensal variável existente, preserva o mês/ano inicial de criação para não sumir dos meses anteriores
+      month: (editingBill && isIndependentMonthly) ? (parseInt(editingBill.month, 10) || (today.getMonth() + 1)) : (parseInt(formData.month, 10) || (today.getMonth() + 1)),
+      year: (editingBill && isIndependentMonthly) ? (parseInt(editingBill.year, 10) || today.getFullYear()) : (parseInt(formData.year, 10) || today.getFullYear()),
+      value: (editingBill && isIndependentMonthly) ? (editingBill.value || '') : (formData.value || ''),
+      monthValues: isIndependentMonthly ? mergedMonthValues : (editingBill?.monthValues || undefined),
+      monthlyValueType: formData.billType === 'mensal' ? (formData.monthlyValueType || 'fixed') : undefined,
       isRecurring: isRec,
       recurringType: isRec ? 'monthly' : 'once',
       billType: formData.billType,
@@ -739,15 +746,18 @@ export default function ContasView({
 
             if (isPastDay) {
               if (cell.hasPendingBills) {
-                cellBg = '#ef4444';
-                cellColor = '#ffffff';
-                holidayIconColor = '#ffffff';
+                // Dia passado com conta NÃO paga -> Vermelho claro
+                cellBg = '#fee2e2';
+                cellColor = '#dc2626';
+                holidayIconColor = '#dc2626';
               } else if (cell.allBillsPaid) {
-                cellBg = '#e2e8f0';
-                cellColor = '#64748b';
-                holidayIconColor = '#64748b';
+                // Dia passado com contas pagas -> Verde claro
+                cellBg = '#dcfce7';
+                cellColor = '#15803d';
+                holidayIconColor = '#15803d';
               } else if (cell.holidayName) {
-                cellBg = '#f1f5f9';
+                // Feriado do passado -> Branco apenas com o ícone discreto
+                cellBg = 'transparent';
                 cellColor = '#94a3b8';
                 holidayIconColor = '#94a3b8';
               }
@@ -1549,6 +1559,53 @@ export default function ContasView({
                     <span>Mensal</span>
                   </button>
                 </div>
+
+                {/* Subtipo de Mensal: Valor Fixo ou Valor Variável */}
+                {formData.billType === 'mensal' && (
+                  <div style={{
+                    display: 'grid',
+                    gridTemplateColumns: '1fr 1fr',
+                    gap: '8px',
+                    marginBottom: '10px',
+                    padding: '8px',
+                    borderRadius: '12px',
+                    background: '#f8fafc',
+                    border: '1px solid #e2e8f0'
+                  }}>
+                    <button
+                      type="button"
+                      onClick={() => setFormData({ ...formData, monthlyValueType: 'fixed' })}
+                      style={{
+                        padding: '8px 10px',
+                        borderRadius: '8px',
+                        border: (formData.monthlyValueType || 'fixed') === 'fixed' ? '1.5px solid #5925dc' : '1px solid #cbd5e1',
+                        background: (formData.monthlyValueType || 'fixed') === 'fixed' ? '#ecebfa' : '#ffffff',
+                        color: (formData.monthlyValueType || 'fixed') === 'fixed' ? '#5925dc' : '#475569',
+                        fontWeight: '800',
+                        fontSize: '12px',
+                        cursor: 'pointer'
+                      }}
+                    >
+                      Valor Fixo
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setFormData({ ...formData, monthlyValueType: 'variable' })}
+                      style={{
+                        padding: '8px 10px',
+                        borderRadius: '8px',
+                        border: formData.monthlyValueType === 'variable' ? '1.5px solid #5925dc' : '1px solid #cbd5e1',
+                        background: formData.monthlyValueType === 'variable' ? '#ecebfa' : '#ffffff',
+                        color: formData.monthlyValueType === 'variable' ? '#5925dc' : '#475569',
+                        fontWeight: '800',
+                        fontSize: '12px',
+                        cursor: 'pointer'
+                      }}
+                    >
+                      Valor Variável
+                    </button>
+                  </div>
+                )}
 
                 {/* Linha 2 de Categorias: Boleto e Cartão de Crédito */}
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginBottom: '10px' }}>
