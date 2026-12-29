@@ -121,22 +121,25 @@ function isCardInvoiceClosingSoon(bill, currentYear, currentMonthIndex) {
 }
 
 // Helper para obter o valor a exibir na linha da conta
+// Para cartões de crédito, cada mês é 100% independente via bill.monthValues["YYYY_M"].
+// Ao iniciar um mês sem valor preenchido, fica zerado ('') até ser preenchido.
 function getDisplayBillValue(bill, currentYear, currentMonthIndex) {
   const isCard = bill.billType === 'cartao' || (bill.description || '').toLowerCase().includes('cart');
   if (!isCard) return bill.value || '';
 
-  const origYear = parseInt(bill.year, 10) || currentYear;
-  const origMonth = parseInt(bill.month, 10) || (currentMonthIndex + 1);
-
-  // Se o mês/ano focado for posterior ao mês de cadastro original da conta:
-  const isFutureMonth = (currentYear > origYear) || (currentYear === origYear && (currentMonthIndex + 1) > origMonth);
-
-  // Se for mês futuro e não foi preenchido valor customizado neste mês, deixa em branco
-  if (isFutureMonth && !bill.hasCustomMonthValue && !bill.monthValues?.[`${currentYear}_${currentMonthIndex + 1}`]) {
-    return '';
+  const monthKey = `${currentYear}_${currentMonthIndex + 1}`;
+  if (bill.monthValues && Object.prototype.hasOwnProperty.call(bill.monthValues, monthKey)) {
+    return bill.monthValues[monthKey] || '';
   }
 
-  return bill.monthValues?.[`${currentYear}_${currentMonthIndex + 1}`] || bill.value || '';
+  // Compatibilidade apenas com o mês de cadastro original caso ainda não exista em monthValues
+  const origYear = parseInt(bill.year, 10) || currentYear;
+  const origMonth = parseInt(bill.month, 10) || (currentMonthIndex + 1);
+  if (currentYear === origYear && (currentMonthIndex + 1) === origMonth) {
+    return bill.value || '';
+  }
+
+  return '';
 }
 
 const MONTH_NAMES = [
@@ -281,7 +284,7 @@ export default function ContasView({
       day: String(bill.day || today.getDate()).padStart(2, '0'),
       month: String(bill.month || (today.getMonth() + 1)).padStart(2, '0'),
       year: bill.year || today.getFullYear(),
-      value: bill.value || '',
+      value: detectedType === 'cartao' ? getDisplayBillValue(bill, currentYear, currentMonthIndex) : (bill.value || ''),
       billType: detectedType,
       status: bill.status || 'pending'
     });
@@ -323,15 +326,36 @@ export default function ContasView({
     }
 
     const isRec = formData.billType === 'mensal' || formData.billType === 'cartao';
+    const isCardType = formData.billType === 'cartao';
     const tipoItem = ALL_BILL_TYPES.find(t => t.id === formData.billType);
     const tipoLabel = tipoItem ? tipoItem.label : 'Pontual';
+    const activeMonthKey = `${currentYear}_${currentMonthIndex + 1}`;
+
+    let mergedMonthValues = editingBill?.monthValues ? { ...editingBill.monthValues } : {};
+    if (isCardType) {
+      if (editingBill) {
+        // Preserva o valor do mês original no mapa caso ainda não estivesse lá
+        const origKey = `${parseInt(editingBill.year, 10) || currentYear}_${parseInt(editingBill.month, 10) || (currentMonthIndex + 1)}`;
+        if (!Object.prototype.hasOwnProperty.call(mergedMonthValues, origKey) && editingBill.value) {
+          mergedMonthValues[origKey] = editingBill.value;
+        }
+        // Salva apenas o valor do mês atualmente focado sem alterar meses anteriores ou futuros
+        mergedMonthValues[activeMonthKey] = formData.value || '';
+      } else {
+        const newKey = `${parseInt(formData.year, 10) || today.getFullYear()}_${parseInt(formData.month, 10) || (today.getMonth() + 1)}`;
+        mergedMonthValues[newKey] = formData.value || '';
+      }
+    }
 
     const basePayload = {
+      ...(editingBill || {}),
       description: formData.description.trim(),
       day: parseInt(formData.day, 10) || today.getDate(),
-      month: parseInt(formData.month, 10) || (today.getMonth() + 1),
-      year: parseInt(formData.year, 10) || today.getFullYear(),
-      value: formData.value || '',
+      // Para cartão existente, preserva o mês/ano inicial de criação para não sumir dos meses anteriores
+      month: (editingBill && isCardType) ? (parseInt(editingBill.month, 10) || (today.getMonth() + 1)) : (parseInt(formData.month, 10) || (today.getMonth() + 1)),
+      year: (editingBill && isCardType) ? (parseInt(editingBill.year, 10) || today.getFullYear()) : (parseInt(formData.year, 10) || today.getFullYear()),
+      value: (editingBill && isCardType) ? (editingBill.value || '') : (formData.value || ''),
+      monthValues: isCardType ? mergedMonthValues : (editingBill?.monthValues || undefined),
       isRecurring: isRec,
       recurringType: isRec ? 'monthly' : 'once',
       billType: formData.billType,
@@ -701,6 +725,47 @@ export default function ContasView({
             }
 
             const isHighlighted = cell.hasBills;
+            const todayZero = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+            const cellDate = new Date(year, monthIndex, cell.day);
+            const isPastDay = cellDate < todayZero;
+
+            // Cores do calendário conforme regra:
+            // - Dia passado com conta NÃO paga -> Vermelho
+            // - Dia passado com contas pagas -> Cinza claro
+            // - Feriado futuro/hoje -> Azul | Feriado passado -> Cinza igual aos demais
+            let cellBg = 'transparent';
+            let cellColor = isPastDay ? '#94a3b8' : '#1e293b';
+            let holidayIconColor = isPastDay ? '#94a3b8' : '#2563eb';
+
+            if (isPastDay) {
+              if (cell.hasPendingBills) {
+                cellBg = '#ef4444';
+                cellColor = '#ffffff';
+                holidayIconColor = '#ffffff';
+              } else if (cell.allBillsPaid) {
+                cellBg = '#e2e8f0';
+                cellColor = '#64748b';
+                holidayIconColor = '#64748b';
+              } else if (cell.holidayName) {
+                cellBg = '#f1f5f9';
+                cellColor = '#94a3b8';
+                holidayIconColor = '#94a3b8';
+              }
+            } else {
+              if (isHighlighted) {
+                cellBg = '#b8a6f8';
+                cellColor = '#ffffff';
+                holidayIconColor = '#ffffff';
+              } else if (cell.holidayName) {
+                cellBg = '#dbeafe';
+                cellColor = '#2563eb';
+                holidayIconColor = '#2563eb';
+              } else if (cell.isToday) {
+                cellBg = '#ede9fe';
+                cellColor = '#1e293b';
+              }
+            }
+
             const tooltipParts = [];
             if (cell.holidayName) tooltipParts.push(`🎉 Feriado Nacional: ${cell.holidayName}`);
             if (cell.hasBills) tooltipParts.push(`📌 ${cell.bills.length} conta(s): ${cell.bills.map(b => b.description).join(', ')}`);
@@ -724,8 +789,8 @@ export default function ContasView({
                   borderRadius: '6px',
                   fontSize: '15px',
                   fontWeight: isHighlighted ? '900' : '700',
-                  color: isHighlighted ? '#ffffff' : (cell.holidayName ? '#dc2626' : '#1e293b'),
-                  background: isHighlighted ? '#b8a6f8' : (cell.isToday ? '#ede9fe' : (cell.holidayName ? '#fef2f2' : 'transparent')),
+                  color: cellColor,
+                  background: cellBg,
                   cursor: 'pointer',
                   transition: 'transform 0.1s ease',
                   border: cell.isToday && !isHighlighted ? '1.5px dashed #7c3aed' : 'none',
@@ -733,16 +798,16 @@ export default function ContasView({
                 }}
                 onMouseEnter={(e) => {
                   e.currentTarget.style.transform = 'scale(1.15)';
-                  if (!isHighlighted) e.currentTarget.style.background = '#e2e8f0';
+                  if (cellBg === 'transparent') e.currentTarget.style.background = '#e2e8f0';
                 }}
                 onMouseLeave={(e) => {
                   e.currentTarget.style.transform = 'scale(1)';
-                  if (!isHighlighted) e.currentTarget.style.background = cell.isToday ? '#ede9fe' : (cell.holidayName ? '#fef2f2' : 'transparent');
+                  e.currentTarget.style.background = cellBg;
                 }}
               >
                 {cell.day}
 
-                {/* Ícone no canto superior direito do dia se for Feriado Nacional que não se trabalha */}
+                {/* Ícone no canto superior direito do dia se for Feriado Nacional */}
                 {cell.holidayName && (
                   <div
                     style={{
@@ -758,7 +823,7 @@ export default function ContasView({
                   >
                     <Landmark
                       size={9}
-                      color={isHighlighted ? '#ffffff' : '#ef4444'}
+                      color={holidayIconColor}
                       strokeWidth={3}
                     />
                   </div>
@@ -1083,7 +1148,7 @@ export default function ContasView({
                           {bill.description}
                         </span>
 
-                        {/* Selo Fatura Fechada (para cartões quando faltar 7 dias ou menos e ainda não tiver valor) */}
+                        {/* Selos de Cartão: Fatura Fechada ou Fatura aberta (selo Mensal removido) */}
                         {closingSoon ? (
                           <span
                             title="Fatura fechada - insira o valor desta fatura"
@@ -1101,20 +1166,21 @@ export default function ContasView({
                             Fatura Fechada
                           </span>
                         ) : (
-                          isRec && (
+                          isCard && !isPaid && !displayValue && (
                             <span
-                              title={isCard ? 'Cartão de Crédito Recorrente' : 'Conta Mensal Recorrente'}
+                              title="Fatura ainda aberta neste mês"
                               style={{
                                 fontSize: '11px',
                                 fontWeight: '800',
-                                color: '#6d28d9',
-                                background: '#f3e8ff',
+                                color: '#2563eb',
+                                background: '#eff6ff',
+                                border: '1px solid #bfdbfe',
                                 padding: '2px 8px',
                                 borderRadius: '6px',
                                 whiteSpace: 'nowrap'
                               }}
                             >
-                              Mensal
+                              Fatura aberta
                             </span>
                           )
                         )}
