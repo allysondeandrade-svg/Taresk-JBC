@@ -152,36 +152,36 @@ export default function FullPlanningView({
     switch (fontSizeLevel) {
       case 'small':
         return {
-          circleSize: '30px',
-          checkIconSize: 18,
-          itemFontSize: '16px',
-          gap: '12px',
+          circleSize: '18px',
+          checkIconSize: 12,
+          itemFontSize: '15px',
+          gap: '10px',
           padding: '6px 10px'
         };
       case 'medium':
         return {
-          circleSize: '36px',
-          checkIconSize: 20,
-          itemFontSize: '18px',
-          gap: '14px',
+          circleSize: '20px',
+          checkIconSize: 13,
+          itemFontSize: '17px',
+          gap: '12px',
           padding: '8px 12px'
         };
       case 'xlarge':
         return {
-          circleSize: '46px',
-          checkIconSize: 28,
-          itemFontSize: '26px',
-          gap: '20px',
-          padding: '12px 16px'
+          circleSize: '26px',
+          checkIconSize: 16,
+          itemFontSize: '24px',
+          gap: '16px',
+          padding: '10px 14px'
         };
       case 'large':
       default:
         return {
-          circleSize: '40px',
-          checkIconSize: 24,
-          itemFontSize: '21px',
-          gap: '16px',
-          padding: '10px 14px'
+          circleSize: '22px',
+          checkIconSize: 14,
+          itemFontSize: '19px',
+          gap: '12px',
+          padding: '8px 12px'
         };
     }
   }, [fontSizeLevel]);
@@ -295,10 +295,11 @@ export default function FullPlanningView({
   const [sentSortOrder, setSentSortOrder] = useState('desc'); // 'desc' = mais recentes, 'asc' = mais antigos
   const [sentSearchTerm, setSentSearchTerm] = useState('');
 
-  // Modal de cadastro
+  // Modal de cadastro / edição
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [editingPlanningId, setEditingPlanningId] = useState(null);
   
-  // Formulário do novo planejamento
+  // Formulário do novo planejamento ou edição
   const getTodayISO = () => new Date().toISOString().split('T')[0];
   const [formData, setFormData] = useState({
     dateInput: getTodayISO(),
@@ -306,14 +307,63 @@ export default function FullPlanningView({
     items: [{ sku: '', quantity: 1 }]
   });
 
-  // Resetar / Abrir Modal
+  // Resetar / Abrir Modal para Novo Envio
   const handleOpenModal = () => {
+    setEditingPlanningId(null);
     setFormData({
       dateInput: getTodayISO(),
       platformId: platforms[0]?.id || '',
       items: [{ sku: products[0]?.sku || '', quantity: 1 }]
     });
     setIsModalOpen(true);
+  };
+
+  // Abrir Modal para Editar Envio Existente (data, plataforma, SKUs, quantidades, adicionar/remover)
+  const handleOpenEditModal = (plan) => {
+    let isoDate = plan.rawDate || '';
+    if (!isoDate && plan.date && plan.date.includes('/')) {
+      const [d, m, y] = plan.date.split('/');
+      const yr = y || String(new Date().getFullYear());
+      isoDate = `${yr}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+    }
+    setEditingPlanningId(plan.id);
+    setFormData({
+      dateInput: isoDate || getTodayISO(),
+      platformId: plan.platformId || platforms[0]?.id || '',
+      items: (plan.items || []).map(it => ({
+        id: it.id,
+        sku: it.sku || '',
+        quantity: it.quantity || 1,
+        completed: !!it.completed
+      }))
+    });
+    setIsModalOpen(true);
+  };
+
+  // Marcar todos ou Limpar todos os itens de um Envio
+  const handleToggleAllItems = (planningId, markCompleted) => {
+    let updatedTarget = null;
+    setPlannings(prev => prev.map(plan => {
+      if (plan.id !== planningId) return plan;
+      const updated = {
+        ...plan,
+        items: (plan.items || []).map(it => ({ ...it, completed: markCompleted }))
+      };
+      updatedTarget = updated;
+      return updated;
+    }));
+
+    if (updatedTarget) {
+      if (propsOnSavePlanning) {
+        propsOnSavePlanning(updatedTarget);
+      } else {
+        try {
+          SheetsApi.saveFullPlanning(updatedTarget);
+        } catch (err) {
+          console.warn('Erro ao sincronizar marcar/limpar todos:', err);
+        }
+      }
+    }
   };
 
   // Gerenciamento de itens dentro do modal
@@ -350,10 +400,10 @@ export default function FullPlanningView({
     const validItems = formData.items
       .filter(it => it.sku && String(it.sku).trim() !== '')
       .map((it, idx) => ({
-        id: `it_${Date.now()}_${idx}`,
+        id: it.id || `it_${Date.now()}_${idx}`,
         sku: String(it.sku).trim(),
         quantity: Math.max(1, parseInt(it.quantity, 10) || 1),
-        completed: false
+        completed: !!it.completed
       }));
 
     if (validItems.length === 0) {
@@ -378,6 +428,34 @@ export default function FullPlanningView({
       id: formData.platformId,
       name: formData.platformId
     };
+
+    if (editingPlanningId) {
+      const existing = plannings.find(p => String(p.id) === String(editingPlanningId));
+      const updatedPlanning = {
+        ...(existing || {}),
+        id: editingPlanningId,
+        date: formattedDate,
+        rawDate: formData.dateInput,
+        platformId: targetPlat.id,
+        platformName: targetPlat.name,
+        platformColor: targetPlat.color,
+        items: validItems
+      };
+
+      setPlannings(prev => prev.map(p => (String(p.id) === String(editingPlanningId) ? updatedPlanning : p)));
+      if (propsOnSavePlanning) {
+        propsOnSavePlanning(updatedPlanning);
+      } else {
+        try {
+          SheetsApi.saveFullPlanning(updatedPlanning);
+        } catch (err) {
+          console.warn('Erro ao atualizar planejamento no sheets:', err);
+        }
+      }
+      setEditingPlanningId(null);
+      setIsModalOpen(false);
+      return;
+    }
 
     const newPlanning = {
       id: `full_${Date.now()}`,
@@ -900,18 +978,18 @@ export default function FullPlanningView({
         }
 
         .custom-big-circle {
-          width: var(--full-circle-size, 38px);
-          height: var(--full-circle-size, 38px);
+          width: var(--full-circle-size, 22px);
+          height: var(--full-circle-size, 22px);
           border-radius: 50%;
-          border: 2.5px solid #0f172a;
+          border: 1.5px solid #94a3b8;
           display: flex;
           align-items: center;
           justify-content: center;
           cursor: pointer;
-          transition: all 0.22s cubic-bezier(0.4, 0, 0.2, 1);
+          transition: all 0.18s cubic-bezier(0.4, 0, 0.2, 1);
           flex-shrink: 0;
           background: #ffffff;
-          box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+          box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
           line-height: 0;
           padding: 0;
           box-sizing: border-box;
@@ -1391,8 +1469,75 @@ export default function FullPlanningView({
                           </span>
                         </div>
 
-                        {/* Ações da direita: Botão "Marcar como Enviado" (quando todos marcados) e Excluir */}
-                        <div className="no-print" style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                        {/* Ações da direita: Marcar todos, Limpar todos, Editar, Marcar como Enviado e Excluir */}
+                        <div className="no-print" style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                          {!allCompleted && (
+                            <button
+                              type="button"
+                              onClick={() => handleToggleAllItems(plan.id, true)}
+                              title="Marcar todos os itens deste envio"
+                              style={{
+                                background: '#f0fdf4',
+                                color: '#15803d',
+                                border: '1px solid #bbf7d0',
+                                padding: '5px 10px',
+                                borderRadius: '8px',
+                                fontSize: '12px',
+                                fontWeight: '700',
+                                cursor: 'pointer',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '4px'
+                              }}
+                            >
+                              <CheckCircle2 size={13} /> Marcar todos
+                            </button>
+                          )}
+
+                          {completedUnits > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => handleToggleAllItems(plan.id, false)}
+                              title="Desmarcar todos os itens deste envio"
+                              style={{
+                                background: '#f8fafc',
+                                color: '#475569',
+                                border: '1px solid #cbd5e1',
+                                padding: '5px 10px',
+                                borderRadius: '8px',
+                                fontSize: '12px',
+                                fontWeight: '700',
+                                cursor: 'pointer',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '4px'
+                              }}
+                            >
+                              <RotateCcw size={13} /> Limpar todos
+                            </button>
+                          )}
+
+                          <button
+                            type="button"
+                            onClick={() => handleOpenEditModal(plan)}
+                            title="Editar data, SKUs e quantidades deste envio"
+                            style={{
+                              background: '#f8fafc',
+                              color: '#475569',
+                              border: '1px solid #e2e8f0',
+                              padding: '5px 10px',
+                              borderRadius: '8px',
+                              fontSize: '12px',
+                              fontWeight: '700',
+                              cursor: 'pointer',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '4px'
+                            }}
+                          >
+                            <Edit2 size={13} /> Editar
+                          </button>
+
                           {allCompleted && (
                             <button
                               type="button"
@@ -1916,7 +2061,7 @@ export default function FullPlanningView({
                 </div>
                 <div>
                   <h2 style={{ fontSize: '18px', fontWeight: '800', color: '#0f172a', margin: 0 }}>
-                    Novo Planejamento Full
+                    {editingPlanningId ? 'Editar Envio Full' : 'Novo Planejamento Full'}
                   </h2>
                   <p style={{ fontSize: '12px', color: '#64748b', margin: '2px 0 0 0' }}>
                     Selecione a data, a plataforma e os SKUs com quantidade
