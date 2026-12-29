@@ -340,28 +340,26 @@ export default function FullPlanningView({
     setIsModalOpen(true);
   };
 
-  // Marcar todos ou Limpar todos os itens de um Envio
+  // Marcar todos ou Limpar todos os itens de um Envio (instantâneo e sincronizado)
   const handleToggleAllItems = (planningId, markCompleted) => {
-    let updatedTarget = null;
-    setPlannings(prev => prev.map(plan => {
-      if (plan.id !== planningId) return plan;
-      const updated = {
-        ...plan,
-        items: (plan.items || []).map(it => ({ ...it, completed: markCompleted }))
-      };
-      updatedTarget = updated;
-      return updated;
-    }));
+    const currentList = propsPlannings !== undefined ? propsPlannings : localPlannings;
+    const targetPlan = currentList.find(p => String(p.id) === String(planningId));
+    if (!targetPlan) return;
 
-    if (updatedTarget) {
-      if (propsOnSavePlanning) {
-        propsOnSavePlanning(updatedTarget);
-      } else {
-        try {
-          SheetsApi.saveFullPlanning(updatedTarget);
-        } catch (err) {
-          console.warn('Erro ao sincronizar marcar/limpar todos:', err);
-        }
+    const updatedTarget = {
+      ...targetPlan,
+      items: (targetPlan.items || []).map(it => ({ ...it, completed: markCompleted }))
+    };
+
+    setPlannings(prev => (prev || []).map(p => (String(p.id) === String(planningId) ? updatedTarget : p)));
+
+    if (propsOnSavePlanning) {
+      propsOnSavePlanning(updatedTarget);
+    } else {
+      try {
+        SheetsApi.saveFullPlanning(updatedTarget);
+      } catch (err) {
+        console.warn('Erro ao sincronizar marcar/limpar todos:', err);
       }
     }
   };
@@ -1465,7 +1463,7 @@ export default function FullPlanningView({
                             gap: '6px'
                           }}>
                             {allCompleted && <CheckCircle2 size={15} color="#16a34a" />}
-                            Total: <b>{totalUnits}</b> un ({completedUnits}/{totalUnits} prontos)
+                            Prontos <b>{completedUnits}/{totalUnits}</b>
                           </span>
                         </div>
 
@@ -1520,22 +1518,20 @@ export default function FullPlanningView({
                           <button
                             type="button"
                             onClick={() => handleOpenEditModal(plan)}
-                            title="Editar data, SKUs e quantidades deste envio"
+                            title="Editar envio"
                             style={{
                               background: '#f8fafc',
-                              color: '#475569',
+                              color: '#64748b',
                               border: '1px solid #e2e8f0',
-                              padding: '5px 10px',
+                              padding: '6px 8px',
                               borderRadius: '8px',
-                              fontSize: '12px',
-                              fontWeight: '700',
                               cursor: 'pointer',
                               display: 'inline-flex',
                               alignItems: 'center',
-                              gap: '4px'
+                              justifyContent: 'center'
                             }}
                           >
-                            <Edit2 size={13} /> Editar
+                            <Edit2 size={15} />
                           </button>
 
                           {allCompleted && (
@@ -1575,20 +1571,18 @@ export default function FullPlanningView({
                             onClick={() => handleDeletePlanning(plan.id)}
                             title="Excluir este bloco de planejamento"
                             style={{
-                              background: 'transparent',
-                              border: 'none',
+                              background: '#fef2f2',
+                              border: '1px solid #fecaca',
                               color: '#ef4444',
                               cursor: 'pointer',
-                              padding: '6px',
-                              borderRadius: '6px',
-                              display: 'flex',
+                              padding: '6px 8px',
+                              borderRadius: '8px',
+                              display: 'inline-flex',
                               alignItems: 'center',
-                              gap: '4px',
-                              fontSize: '12px',
-                              fontWeight: '600'
+                              justifyContent: 'center'
                             }}
                           >
-                            <Trash2 size={16} /> Excluir
+                            <Trash2 size={15} />
                           </button>
                         </div>
                       </div>
